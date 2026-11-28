@@ -1,0 +1,66 @@
+// Copyright (C) 2026 NuriNet contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package xdg
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestHomesFollowEnvironment(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "/x/config")
+	t.Setenv("XDG_STATE_HOME", "/x/state")
+	t.Setenv("XDG_CACHE_HOME", "/x/cache")
+	cases := map[string][2]string{
+		"config": {ConfigDir("nurix"), "/x/config/nurix"},
+		"state":  {StateDir("nurimat"), "/x/state/nurimat"},
+		"cache":  {CacheDir("nurix"), "/x/cache/nurix"},
+		"shared": {SharedConfigDir(), "/x/config/nuri"},
+	}
+	for name, c := range cases {
+		if c[0] != filepath.FromSlash(c[1]) {
+			t.Errorf("%s = %q, want %q", name, c[0], c[1])
+		}
+	}
+}
+
+func TestHomesDefaultUnderHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("XDG_CACHE_HOME", "")
+	cases := map[string][2]string{
+		"config": {ConfigHome(), filepath.Join(home, ".config")},
+		"state":  {StateHome(), filepath.Join(home, ".local", "state")},
+		"cache":  {CacheHome(), filepath.Join(home, ".cache")},
+	}
+	for name, c := range cases {
+		if c[0] != c[1] {
+			t.Errorf("%s = %q, want %q", name, c[0], c[1])
+		}
+	}
+}
+
+func TestExpandPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cases := map[string]string{
+		"":              "",
+		"   ":           "",
+		"~":             home,
+		"~/NuriNet":     filepath.Join(home, "NuriNet"),
+		"NuriNet/NuriX": filepath.Join(home, "NuriNet", "NuriX"),
+		"/var/tmp/../x": "/var/x",
+	}
+	for in, want := range cases {
+		got, err := ExpandPath(in)
+		if err != nil {
+			t.Fatalf("%q: %v", in, err)
+		}
+		if got != want {
+			t.Errorf("ExpandPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

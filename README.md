@@ -9,5 +9,16 @@ Apps import a package from here when more than one of them can use it. Protocol 
 | Import | What it is |
 |--------|------------|
 | `github.com/IMetZach/LibNuri/command` | Command palette registry and fuzzy filter |
+| `github.com/IMetZach/LibNuri/theme` | Theme type and loader. The built-in `monokai-neon` palette is embedded, so a packaged binary needs no theme files |
+| `github.com/IMetZach/LibNuri/xdg` | XDG config, state, and cache directories, the shared `~/.config/nuri` directory, and `~` expansion |
+
+## Tests
+
+```bash
+go vet ./...
+go test ./...
+```
+
+GitHub Actions runs the same on Linux and macOS for every push and pull request (`.github/workflows/test.yml`).
 
 LibNuri is GPL-3.0-or-later. The license text is [LICENSE](LICENSE).

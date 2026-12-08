@@ -12,13 +12,17 @@ Apps import a package from here when more than one of them can use it. Protocol 
 | `github.com/IMetZach/LibNuri/theme` | Theme type and loader. The built-in `monokai-neon` palette is embedded, so a packaged binary needs no theme files |
 | `github.com/IMetZach/LibNuri/xdg` | XDG config, state, and cache directories, the shared `~/.config/nuri` directory, and `~` expansion |
 
+## Go version
+
+The `go` line in `go.mod` is major.minor only (for example `go 1.27`), never a patch, and must match every other NuriNet module. Do not add a `toolchain` line. See [conventions.md](https://github.com/IMetZach/NuriMeta/blob/main/docs/conventions.md#go-version). Never bump this line in LibNuri alone.
+
 ## Tests
 
 ```bash
-go vet ./...
-go test ./...
+GOTOOLCHAIN=local go vet ./...
+GOTOOLCHAIN=local go test ./...
 ```
 
-GitHub Actions runs the same on Linux and macOS for every push and pull request (`.github/workflows/test.yml`).
+GitHub Actions runs the same with `GOTOOLCHAIN=local` on Linux and macOS for every push and pull request (`.github/workflows/test.yml`), and rejects a patch-level `go` directive or a `toolchain` line.
 
 LibNuri is GPL-3.0-or-later. The license text is [LICENSE](LICENSE).

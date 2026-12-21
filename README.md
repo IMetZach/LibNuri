@@ -9,7 +9,7 @@ Apps import a package from here when more than one of them can use it. Protocol 
 | Import | What it is |
 |--------|------------|
 | `github.com/IMetZach/LibNuri/command` | Command palette registry and fuzzy filter |
-| `github.com/IMetZach/LibNuri/theme` | Theme type and loader. The built-in `monokai-neon` palette is embedded, so a packaged binary needs no theme files |
+| `github.com/IMetZach/LibNuri/theme` | Theme type and loader. The default built-in is `tokyo-night`. `tokyo-night-storm` and `tokyo-night-light` are also embedded, so a packaged binary needs no theme files |
 | `github.com/IMetZach/LibNuri/xdg` | XDG config, state, and cache directories, the shared `~/.config/nuri` directory, and `~` expansion |
 
 ## Go version
@@ -27,4 +27,4 @@ GitHub Actions runs the same with `GOTOOLCHAIN=local` on Linux and macOS for eve
 
 LibNuri is MIT. The license text is [LICENSE](LICENSE).
 
-Later phases of the rebuild change the default theme and the TUI library. This tree still ships the packages listed above.
+Later phases of the rebuild add the Daifuku palette and switcher widgets. This tree still ships the packages listed above.

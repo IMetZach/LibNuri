@@ -25,4 +25,6 @@ GOTOOLCHAIN=local go test ./...
 
 GitHub Actions runs the same with `GOTOOLCHAIN=local` on Linux and macOS for every push and pull request (`.github/workflows/test.yml`), and rejects a patch-level `go` directive or a `toolchain` line.
 
-LibNuri is GPL-3.0-or-later. The license text is [LICENSE](LICENSE).
+LibNuri is MIT. The license text is [LICENSE](LICENSE).
+
+Later phases of the rebuild change the default theme and the TUI library. This tree still ships the packages listed above.

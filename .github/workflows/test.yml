@@ -50,5 +50,26 @@ jobs:
           fi
       - name: go mod tidy
         run: go mod tidy -diff
-      - run: go vet ./...
-      - run: go test -race -count=1 ./...
+      - name: go vet
+        env:
+          CGO_ENABLED: "0"
+        run: go vet ./...
+      - name: go test
+        env:
+          CGO_ENABLED: "0"
+        run: go test ./...
+      - name: go test race
+        run: go test -race -count=1 ./...
+      - name: cgo files
+        run: test -z "$(go list -f '{{join .CgoFiles ","}}' ./...)"
+      - name: offline build
+        env:
+          CGO_ENABLED: "0"
+          GOPROXY: "off"
+        run: go build ./...
+      - name: dependency licenses
+        run: |
+          go install github.com/google/go-licenses@v1.6.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          go-licenses check ./... \
+            --allowed_licenses=MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC

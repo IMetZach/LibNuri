@@ -1,5 +1,5 @@
-// Copyright (C) 2026 NuriNet contributors
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Zach
+// SPDX-License-Identifier: MIT
 
 // Package theme loads NuriNet color themes. The built-in themes are embedded,
 // so a packaged binary needs no theme files on disk.

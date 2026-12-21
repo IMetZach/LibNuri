@@ -1,5 +1,5 @@
-// Copyright (C) 2026 NuriNet contributors
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Zach
+// SPDX-License-Identifier: MIT
 
 package xdg
 

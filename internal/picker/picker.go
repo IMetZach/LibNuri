@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 // Package picker draws the shared prompt-and-list overlay used by the
-// command palette and, later, the quick switcher. Apps do not import it.
+// command palette and the quick switcher. Apps do not import it.
+//
+// Rank is the fuzzy helper the switcher uses, with the same empty-query
+// rule and field join as command.Registry.Filter. The picker offers the
+// prompt only printable keys, Backspace, Delete, and paste, so Ctrl+K
+// never reaches widgets.Reader (which would treat it as kill-to-end).
 //
 // The app owns daifuku.Open, Flush, and Screen.Close. The picker never
 // calls those. Draw paints planes; the app flushes afterwards.
@@ -70,6 +75,7 @@ type Picker struct {
 	foot     *daifuku.Plane
 	reader   *widgets.Reader
 	selector *widgets.Selector
+	index    int
 }
 
 // New builds a closed picker. A nil screen yields a picker whose Offer
@@ -110,6 +116,19 @@ func (p *Picker) SetItems(items []Item) {
 		return
 	}
 	p.items = append([]Item(nil), items...)
+	p.index = 0
+	if p.open {
+		p.rebuildSelector()
+	}
+}
+
+// Select highlights row i. An out-of-range index is ignored. An open
+// overlay rebuilds the list so the highlight is visible on the next Draw.
+func (p *Picker) Select(i int) {
+	if p == nil || i < 0 || i >= len(p.items) {
+		return
+	}
+	p.index = i
 	if p.open {
 		p.rebuildSelector()
 	}
@@ -125,22 +144,14 @@ func (p *Picker) Query() string {
 
 // Selected is the highlighted row index. ok is false when the list is empty.
 func (p *Picker) Selected() (int, bool) {
-	if p == nil || p.selector == nil {
-		if p != nil && len(p.items) > 0 {
-			return 0, true
-		}
+	if p == nil || len(p.items) == 0 {
 		return 0, false
 	}
-	item, ok := p.selector.Selected()
-	if !ok {
-		return 0, false
+	p.syncIndex()
+	if p.index < 0 || p.index >= len(p.items) {
+		return 0, true
 	}
-	for i, it := range p.items {
-		if it.Option == item.Option && it.Desc == item.Desc {
-			return i, true
-		}
-	}
-	return 0, len(p.items) > 0
+	return p.index, true
 }
 
 // Plane is the overlay plane while open. Tests read cells from it.
@@ -158,6 +169,7 @@ func (p *Picker) Open() {
 	}
 	p.open = true
 	p.query = ""
+	p.index = 0
 	p.mount()
 }
 
@@ -245,6 +257,7 @@ func (p *Picker) offerKey(k daifuku.Key) Result {
 	case daifuku.KeyUp, daifuku.KeyDown, daifuku.KeyPgUp, daifuku.KeyPgDown, daifuku.KeyHome, daifuku.KeyEnd:
 		if p.selector != nil {
 			p.selector.Offer(daifuku.KeyEvent{Key: k})
+			p.syncIndex()
 		}
 		return Result{Consumed: true}
 	case daifuku.KeyBackspace, daifuku.KeyDelete:
@@ -277,6 +290,7 @@ func (p *Picker) offerMouse(me daifuku.MouseEvent) Result {
 	}
 	if p.selector != nil {
 		p.selector.Offer(me)
+		p.syncIndex()
 	}
 	if p.reader != nil && p.prompt != nil {
 		if _, _, inside := local(p.prompt, me.X, me.Y); inside {
@@ -304,6 +318,28 @@ func (p *Picker) edit(ev daifuku.Event) Result {
 func (p *Picker) isChord(ev daifuku.Event) bool {
 	key, ok := ev.(daifuku.KeyEvent)
 	return ok && key.Key.IsCtrl(p.chord)
+}
+
+func (p *Picker) syncIndex() {
+	if p == nil || p.selector == nil || len(p.items) == 0 {
+		return
+	}
+	item, ok := p.selector.Selected()
+	if !ok {
+		return
+	}
+	if p.index >= 0 && p.index < len(p.items) {
+		it := p.items[p.index]
+		if it.Option == item.Option && it.Desc == item.Desc {
+			return
+		}
+	}
+	for i, it := range p.items {
+		if it.Option == item.Option && it.Desc == item.Desc {
+			p.index = i
+			return
+		}
+	}
 }
 
 func (p *Picker) mount() {
@@ -386,10 +422,14 @@ func (p *Picker) rebuildSelector() {
 	}
 	titleStyle := daifuku.Style{}.WithFG(p.theme.Bright).WithBG(p.theme.PaletteBG).WithAttr(daifuku.Bold)
 	boxStyle := daifuku.Style{}.WithFG(p.theme.Border).WithBG(p.theme.PaletteBG)
+	selected := p.index
+	if selected < 0 || selected >= len(items) {
+		selected = 0
+	}
 	sel, err := widgets.NewSelector(p.list, widgets.SelectorOptions{
 		Title:         p.title,
 		Items:         items,
-		Selected:      0,
+		Selected:      selected,
 		TitleStyle:    titleStyle,
 		Body:          st.Palette,
 		SelectedStyle: st.PaletteSelected,

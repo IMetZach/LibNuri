@@ -10,6 +10,7 @@ Apps import a package from here when more than one of them can use it. Protocol 
 |--------|------------|
 | `github.com/IMetZach/LibNuri/command` | Command registry and fuzzy filter. The palette widget lives in `palette` |
 | `github.com/IMetZach/LibNuri/palette` | Command palette widget on Daifuku. Opens with `Ctrl+P` |
+| `github.com/IMetZach/LibNuri/switcher` | Quick switcher widget on Daifuku. Opens with `Ctrl+K` |
 | `github.com/IMetZach/LibNuri/theme` | Theme type and loader. The default built-in is `tokyo-night`. `tokyo-night-storm` and `tokyo-night-light` are also embedded, so a packaged binary needs no theme files |
 | `github.com/IMetZach/LibNuri/xdg` | XDG config, state, and cache directories, the shared `~/.config/nuri` directory, and `~` expansion |
 
@@ -28,4 +29,4 @@ GitHub Actions runs the same with `GOTOOLCHAIN=local` on Linux and macOS for eve
 
 LibNuri is MIT. The license text is [LICENSE](LICENSE).
 
-The command palette is in this tree. Later phases add the quick switcher and the notification client.
+The command palette and the quick switcher are in this tree. Later phases add the notification client.

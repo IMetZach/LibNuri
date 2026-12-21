@@ -68,6 +68,37 @@ func TestClosedPlaneLeavesNoOverlay(t *testing.T) {
 	p.Draw()
 }
 
+func TestSelectKeepsHighlightAcrossRebuild(t *testing.T) {
+	scr := openScreen(t, 80, 24, false)
+	p := New(scr, theme.TokyoNight(), Options{Title: "Jump", Footer: "enter jump  esc close", Chord: 'k'})
+	p.Open()
+	p.SetItems([]Item{{Option: "Lobby"}, {Option: "Random"}})
+	p.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyDown}})
+	idx, ok := p.Selected()
+	if !ok || idx != 1 {
+		t.Fatalf("after down: %d ok=%v", idx, ok)
+	}
+	p.Select(1)
+	idx, ok = p.Selected()
+	if !ok || idx != 1 {
+		t.Fatalf("after select: %d ok=%v", idx, ok)
+	}
+}
+
+func TestCtrlKClosesChordAndDoesNotReachReader(t *testing.T) {
+	scr := openScreen(t, 80, 24, false)
+	p := New(scr, theme.TokyoNight(), Options{Title: "Jump", Chord: 'k'})
+	p.Open()
+	p.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyRune, Rune: 'a'}})
+	if p.Query() != "a" {
+		t.Fatalf("query %q", p.Query())
+	}
+	res := p.Offer(ctrl('k'))
+	if !res.Consumed || !res.Dismiss || p.IsOpen() {
+		t.Fatalf("Ctrl+K: %+v open=%v", res, p.IsOpen())
+	}
+}
+
 func TestNilScreenIsInert(t *testing.T) {
 	p := New(nil, theme.TokyoNight(), Options{Title: "Commands", Chord: 'p'})
 	p.Open()

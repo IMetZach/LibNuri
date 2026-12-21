@@ -1,33 +1,70 @@
 # LibNuri
 
-Shared Go libraries for the NuriNet suite.
+LibNuri is the shared Go library for the NuriNet suite. Apps import a package when more than one app can use it. Protocol clients stay in the app.
 
-Apps import a package from here when more than one of them can use it. Protocol clients stay in the app. Names, layout, and license rules live in [NuriMeta](https://github.com/IMetZach/NuriMeta).
+LibNuri is MIT. The license text is [LICENSE](LICENSE).
+
+The TUI library is Daifuku, [`github.com/IMetZach/daifuku`](https://github.com/IMetZach/daifuku). Widgets draw through Daifuku. The library does not import Bubble Tea.
 
 ## Packages
 
 | Import | What it is |
 |--------|------------|
-| `github.com/IMetZach/LibNuri/command` | Command registry and fuzzy filter. The palette widget lives in `palette` |
-| `github.com/IMetZach/LibNuri/palette` | Command palette widget on Daifuku. Opens with `Ctrl+P` |
-| `github.com/IMetZach/LibNuri/switcher` | Quick switcher widget on Daifuku. Opens with `Ctrl+K` |
-| `github.com/IMetZach/LibNuri/theme` | Theme type and loader. The default built-in is `tokyo-night`. `tokyo-night-storm` and `tokyo-night-light` are also embedded, so a packaged binary needs no theme files |
-| `github.com/IMetZach/LibNuri/xdg` | XDG config, state, and cache directories, the shared `~/.config/nuri` directory, and `~` expansion |
-| `github.com/IMetZach/LibNuri/notify` | MochiMux notification client for `MOCHIMUX_NOTIFY_SOCKET`. No-op outside MochiMux |
+| `command` | Registry and fuzzy filter |
+| `palette` | Command palette widget, `Ctrl+P` |
+| `switcher` | Quick switcher widget, `Ctrl+K` |
+| `theme` | Tokyo Night themes and Daifuku styles. Default `tokyo-night`. Also `tokyo-night-storm` and `tokyo-night-light` |
+| `xdg` | XDG config, state, and cache directories, `~/.config/nuri`, and `~` expansion |
+| `notify` | MochiMux client for `MOCHIMUX_NOTIFY_SOCKET` |
+
+Apps import `github.com/IMetZach/LibNuri/<package>`. `internal/picker` is shared drawing for the palette and the switcher. Apps do not import it.
+
+`command.Registry` stores commands and fuzzy-filters them. It does not draw, bind keys, or call `Handler`. `palette.Palette` and `switcher.Switcher` take a `*daifuku.Screen` the app opened. The app owns `Open`, `Flush`, and `Screen.Close`. After Enter, the app reads `Chosen`. The palette does not call `Handler`. The switcher jumps only to items the app passed to `SetItems`.
+
+`theme.Load` reads a user TOML file, then the embed, then `tokyo-night`. Colors are `daifuku.Color`. `Theme.Styles()` returns Daifuku styles.
+
+`xdg` returns paths. It does not create directories. An empty or relative `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, or `XDG_CACHE_HOME` is ignored and the home-directory default is used.
 
 ## Go version
 
-The `go` line in `go.mod` is major.minor only (for example `go 1.27`), never a patch, and must match every other NuriNet module. Do not add a `toolchain` line. See [conventions.md](https://github.com/IMetZach/NuriMeta/blob/main/docs/conventions.md#go-version). Never bump this line in LibNuri alone.
+The `go` line in `go.mod` is `go 1.27`, major.minor only, with no `toolchain` line. Do not bump LibNuri alone.
 
-## Tests
+## Build and test
 
 ```bash
-GOTOOLCHAIN=local go vet ./...
-GOTOOLCHAIN=local go test ./...
+gofmt -l .
+GOTOOLCHAIN=local CGO_ENABLED=0 go test ./...
+go test -race ./...
+go vet ./...
+GOPROXY=off GOTOOLCHAIN=local CGO_ENABLED=0 go build ./...
 ```
 
-GitHub Actions runs the same with `GOTOOLCHAIN=local` on Linux and macOS for every push and pull request (`.github/workflows/test.yml`), and rejects a patch-level `go` directive or a `toolchain` line.
+`gofmt -l .` prints nothing. Run `go mod download` before the `GOPROXY=off` build when the cache is cold. `go test -race` is not run with `CGO_ENABLED=0`.
 
-LibNuri is MIT. The license text is [LICENSE](LICENSE).
+GitHub Actions runs this verification set on Linux and macOS (`.github/workflows/test.yml`).
 
-The command palette, the quick switcher, and the notification client are in this tree.
+## Notifications
+
+`notify.Send` and `notify.SendText` are a no-op outside MochiMux: they return nil and write nothing when `MOCHIMUX_NOTIFY_SOCKET` is unset or empty, or when the Unix socket cannot be dialed. The payload, including the trailing newline, is capped at 8 KiB. Title and body are never executed.
+
+Daifuku: [https://github.com/IMetZach/daifuku](https://github.com/IMetZach/daifuku). MochiMux: [https://github.com/IMetZach/mochimux](https://github.com/IMetZach/mochimux).
+
+## Migrating from the GPL tree
+
+NuriX and NuriMat today import LibNuri for the registry, theme, and XDG paths, and they still draw with Bubble Tea and lipgloss. After this rebuild they need these changes. This repository does not change those apps.
+
+| They currently use | They must change to |
+|--------------------|---------------------|
+| `theme.Default` `monokai-neon` | `tokyo-night` |
+| `theme.MonokaiNeon()` | `theme.TokyoNight()` or `theme.Load` |
+| `lipgloss.Color` fields on `theme.Theme` | `daifuku.Color` and `Theme.Styles()` |
+| Their own palette overlay | `palette.Palette`, still registering commands on `command.Registry` |
+| Their own quick switcher | `switcher.Switcher`, with app items passed to `SetItems` |
+| No notify client | `notify.Send` when a background event should reach MochiMux |
+| GPL headers | MIT, in each app repository, on that app's own review |
+
+`command.Registry` method names stay. `xdg` function names stay. Relative `XDG_*_HOME` values are ignored after Phase 08.
+
+LibNuri does not ship a Bubble Tea adapter. An app that has not moved to Daifuku cannot consume `theme.Theme` after Phase 03. The app migration is a separate pull request in each app, reviewed by Zach.
+
+NuriMeta still describes GPL, `monokai-neon`, and Bubble Tea in the 2026-12-08 bible. Updating that bible is also a separate review. This repository does not edit NuriMeta.

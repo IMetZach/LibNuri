@@ -6,19 +6,19 @@ This directory is a plan only. Implementation lands in later pull requests. Zach
 
 ## Current tree
 
-Inspected at `main` (`6188bb5`).
+Inspected at `main` (`f1676ea`), after Phase 01.
 
 | Path | Today |
 |------|--------|
-| `LICENSE` | GNU GPL v3 |
+| `LICENSE` | MIT, `Copyright (c) 2026 Zach` |
 | `go.mod` | `go 1.27`, no `toolchain` line. Direct modules: lipgloss, koanf (toml, file, v2), sahilm/fuzzy |
-| `README.md` | Shared libraries; GPL-3.0-or-later; default theme `monokai-neon` |
+| `README.md` | Shared libraries; MIT; default theme `monokai-neon` |
 | `command/` | Headless palette registry and fuzzy filter. No UI. No Daifuku import |
 | `theme/` | Embedded `monokai-neon.toml`, loader, `lipgloss.Color` fields |
 | `xdg/` | XDG config, state, and cache homes, `~/.config/nuri`, `~` expansion |
-| `.github/workflows/test.yml` | `GOTOOLCHAIN=local`, major.minor `go` check, gofmt, `go mod tidy -diff`, vet, `go test -race` |
+| `.github/workflows/test.yml` | `GOTOOLCHAIN=local`, major.minor `go` check, gofmt, `go mod tidy -diff`, `CGO_ENABLED=0` vet/test/build, offline build, empty cgo file list, permissive license check, `go test -race` |
 
-There is no `notify/` package, no quick switcher, and no Daifuku dependency.
+There is no `notify/` package, no quick switcher, and no Daifuku dependency. Phase 02 records the layout contract, the Daifuku `v0.2.0` gap list, and the breaking-API list.
 
 ## Target
 

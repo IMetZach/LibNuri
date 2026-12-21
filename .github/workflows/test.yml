@@ -65,7 +65,11 @@ jobs:
       - name: import checks
         run: |
           set -eu
+          # Production imports only. notify tests invoke go list through os/exec.
           imports_of() {
+            go list -f '{{join .Imports "\n"}}' "$1"
+          }
+          all_imports_of() {
             go list -f '{{join .Imports "\n"}}{{"\n"}}{{join .TestImports "\n"}}{{"\n"}}{{join .XTestImports "\n"}}' "$1"
           }
           forbid() {
@@ -83,7 +87,7 @@ jobs:
           forbid ./command daifuku bubbletea lipgloss
           forbid ./notify os/exec daifuku bubbletea
           for pkg in $(go list ./...); do
-            listed="$(imports_of "$pkg")"
+            listed="$(all_imports_of "$pkg")"
             if printf '%s\n' "$listed" | grep -Eq 'github.com/charmbracelet/(bubbletea|lipgloss)'; then
               echo "$pkg imports bubbletea or lipgloss"
               printf '%s\n' "$listed"

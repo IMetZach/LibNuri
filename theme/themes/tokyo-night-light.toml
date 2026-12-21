@@ -1,0 +1,37 @@
+# NuriNet theme — tokyo-night-light
+# Only the named light tokens. Bar, selection, and border reuse those values.
+# The selected row is foreground text on a blue background, built in Styles.
+
+name = "tokyo-night-light"
+
+[colors]
+background = "#e6e7ed"
+foreground = "#343b58"
+bright = "#40434f"
+secondary = "#40434f"
+muted = "#6c6e75"
+muted_strong = "#6c6e75"
+bar = "#e6e7ed"
+bar_deep = "#e6e7ed"
+selection = "#343b58"
+border = "#2959aa"
+red = "#8c4351"
+orange = "#965027"
+yellow = "#8f5e15"
+neutral = "#634f30"
+green = "#385f0d"
+teal = "#33635c"
+cyan_bright = "#006c86"
+cyan = "#006c86"
+blue_bright = "#0f4b6e"
+blue = "#2959aa"
+purple = "#5a3e8e"
+status_bg = "#e6e7ed"
+status_fg = "#343b58"
+roster_active = "#385f0d"
+roster_away = "#965027"
+roster_offline = "#6c6e75"
+accent = "#2959aa"
+palette_bg = "#e6e7ed"
+palette_selected = "#2959aa"
+palette_selected_fg = "#343b58"

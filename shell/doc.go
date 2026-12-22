@@ -1,0 +1,23 @@
+// Copyright (c) 2026 Zach
+// SPDX-License-Identifier: MIT
+
+// Package shell is the reusable framed layout for NuriNet apps.
+//
+// A Shell draws a full-width Tokyo Night menu bar, an optional info
+// panel, a framed workspace, an optional output or progress panel, and a
+// full-width status bar. The app draws into Main, the content plane
+// inside the workspace frame.
+//
+// The menu bar shows Options.Title and menu items. It never shows the
+// active theme name. The theme is a background setting.
+//
+// When Options.Registry is set, the shell owns a command palette
+// (Ctrl+P). It always owns a quick switcher (Ctrl+K). Offer events to
+// the shell before the workspace. ResizeEvent returns false so the app
+// can also redraw. While a modal set with SetModal is visible, Ctrl+P
+// and Ctrl+K are consumed and do not open those overlays. Other keys
+// return false so the app can offer them to the modal content.
+//
+// The app owns daifuku.Open, Flush, and Screen.Close. The shell does
+// not call those. Close releases the shell planes and hides overlays.
+package shell

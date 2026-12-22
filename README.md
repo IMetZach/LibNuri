@@ -16,10 +16,13 @@ The TUI library is Daifuku, [`github.com/IMetZach/daifuku`](https://github.com/I
 | `theme` | Tokyo Night themes and Daifuku styles. Default `tokyo-night`. Also `tokyo-night-storm` and `tokyo-night-light` |
 | `xdg` | XDG config, state, and cache directories, `~/.config/nuri`, and `~` expansion |
 | `notify` | MochiMux client for `MOCHIMUX_NOTIFY_SOCKET` |
+| `filebrowser` | File picker on Daifuku `widgets.FileBrowser`. Tokyo Night styles, inline and overlay, bookmarks, last-used paths |
 
 Apps import `github.com/IMetZach/LibNuri/<package>`. `internal/picker` is shared drawing for the palette and the switcher. Apps do not import it.
 
 `command.Registry` stores commands and fuzzy-filters them. It does not draw, bind keys, or call `Handler`. `palette.Palette` and `switcher.Switcher` take a `*daifuku.Screen` the app opened. The app owns `Open`, `Flush`, and `Screen.Close`. After Enter, the app reads `Chosen`. The palette does not call `Handler`. The switcher jumps only to items the app passed to `SetItems`.
+
+`filebrowser.NewInline` draws into a plane the app owns. `filebrowser.NewOverlay` is a modal picker. Offer an open overlay before the composer. While it is open it consumes keys, including `Ctrl+P` and `Ctrl+K`. While it is closed it consumes nothing. Digits `1`–`9` jump to bookmarks: home, the working directory, then caller bookmarks. Last-used paths live under the app state directory when `Options.App` is set. Mouse tracking stays off unless the screen was opened with `WithMouse`.
 
 `theme.Load` reads a user TOML file, then the embed, then `tokyo-night`. Colors are `daifuku.Color`. `Theme.Styles()` returns Daifuku styles.
 
@@ -60,6 +63,7 @@ NuriX and NuriMat today import LibNuri for the registry, theme, and XDG paths, a
 | `lipgloss.Color` fields on `theme.Theme` | `daifuku.Color` and `Theme.Styles()` |
 | Their own palette overlay | `palette.Palette`, still registering commands on `command.Registry` |
 | Their own quick switcher | `switcher.Switcher`, with app items passed to `SetItems` |
+| Their own file dialog, if any | `filebrowser.NewInline` or `filebrowser.NewOverlay` |
 | No notify client | `notify.Send` when a background event should reach MochiMux |
 | GPL headers | MIT, in each app repository, on that app's own review |
 

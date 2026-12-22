@@ -246,9 +246,7 @@ func TestEventForwardingMovesAndFilters(t *testing.T) {
 		t.Fatalf("entered %s", b.Path())
 	}
 	b.Offer(key(daifuku.KeyLeft))
-	if b.Path() != dir {
-		t.Fatalf("parent %s", b.Path())
-	}
+	samePath(t, b.Path(), dir)
 
 	if b.Offer(runeKey('x')) {
 		t.Fatal("plain letter consumed outside the filter")

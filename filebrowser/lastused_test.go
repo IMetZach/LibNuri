@@ -84,17 +84,13 @@ func TestOpenUsesLastUsedWhenRootEmpty(t *testing.T) {
 	opts.Theme = theme.TokyoNight()
 	b := NewInline(plane, opts)
 	b.Open()
-	if b.Path() != remembered {
-		t.Fatalf("open path %s, want last-used %s", b.Path(), remembered)
-	}
+	samePath(t, b.Path(), remembered)
 
 	explicit := testDir(t)
 	opts.Root = explicit
 	c := NewInline(plane, opts)
 	c.Open()
-	if c.Path() != explicit {
-		t.Fatalf("explicit root lost to last-used: %s", c.Path())
-	}
+	samePath(t, c.Path(), explicit)
 }
 
 func TestConfirmRemembersDirectory(t *testing.T) {

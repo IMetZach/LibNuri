@@ -13,6 +13,28 @@ import (
 	"github.com/IMetZach/daifuku"
 )
 
+// samePath reports whether two filesystem paths name the same location.
+// On macOS, t.TempDir and os.Getwd can disagree on the /var vs /private/var
+// symlink, so the comparison uses EvalSymlinks rather than string equality.
+func samePath(t *testing.T, got, want string) {
+	t.Helper()
+	if resolvePath(t, got) != resolvePath(t, want) {
+		t.Fatalf("path %s, want %s", got, want)
+	}
+}
+
+func resolvePath(t *testing.T, path string) string {
+	t.Helper()
+	if path == "" {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatalf("EvalSymlinks %s: %v", path, err)
+	}
+	return resolved
+}
+
 func testDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

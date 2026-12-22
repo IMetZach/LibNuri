@@ -87,30 +87,22 @@ func TestDigitJumpAndCallerBookmark(t *testing.T) {
 	if !b.Offer(runeKey('1')) {
 		t.Fatal("1 was not consumed")
 	}
-	if b.Path() != home {
-		t.Fatalf("jump home %s, want %s", b.Path(), home)
-	}
+	samePath(t, b.Path(), home)
 
 	if !b.Offer(runeKey('2')) {
 		t.Fatal("2 was not consumed")
 	}
-	if b.Path() != work {
-		t.Fatalf("jump cwd %s, want %s", b.Path(), work)
-	}
+	samePath(t, b.Path(), work)
 
 	if !b.Offer(runeKey('3')) {
 		t.Fatal("3 was not consumed")
 	}
-	if b.Path() != shots {
-		t.Fatalf("jump shots %s, want %s", b.Path(), shots)
-	}
+	samePath(t, b.Path(), shots)
 
 	if err := b.JumpBookmark(0); err != nil {
 		t.Fatal(err)
 	}
-	if b.Path() != home {
-		t.Fatalf("JumpBookmark home %s", b.Path())
-	}
+	samePath(t, b.Path(), home)
 }
 
 func TestFilterKeepsDigits(t *testing.T) {
@@ -127,9 +119,7 @@ func TestFilterKeepsDigits(t *testing.T) {
 	if b.Query() != "1" {
 		t.Fatalf("query %q", b.Query())
 	}
-	if b.Path() != dir {
-		t.Fatalf("filter digit jumped to %s", b.Path())
-	}
+	samePath(t, b.Path(), dir)
 }
 
 func TestOverlayDrawsBookmarkRow(t *testing.T) {

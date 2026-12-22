@@ -144,6 +144,27 @@ func TestNilConstructors(t *testing.T) {
 	if _, err := NewModal(nil, th, ModalOptions{}); err == nil {
 		t.Fatal("nil modal screen")
 	}
+	if _, err := NewViewport(nil, th, ViewportOptions{}); err == nil {
+		t.Fatal("nil viewport plane")
+	}
+	if _, err := NewTextInput(nil, th, TextInputOptions{}); err == nil {
+		t.Fatal("nil text input plane")
+	}
+	if _, err := NewSelect(nil, th, SelectOptions{}); err == nil {
+		t.Fatal("nil select plane")
+	}
+	if _, err := NewToggle(nil, th, ToggleOptions{}); err == nil {
+		t.Fatal("nil toggle plane")
+	}
+	if _, err := NewForm(nil, th, FormOptions{}); err == nil {
+		t.Fatal("nil form plane")
+	}
+	if _, err := NewTable(nil, th, TableOptions{}); err == nil {
+		t.Fatal("nil table plane")
+	}
+	if _, err := NewLayout(nil, 1); err == nil {
+		t.Fatal("nil layout parent")
+	}
 }
 
 func TestModalThemedDrawAndResizeSafeRemount(t *testing.T) {
@@ -246,6 +267,122 @@ func TestModalResizeKeepsCenter(t *testing.T) {
 		t.Fatalf("inner %+v", in)
 	}
 	modal.Close()
+}
+
+func TestV050WidgetsDrawThemedAndIgnoreMouseWithoutWithMouse(t *testing.T) {
+	th := theme.TokyoNight()
+	_, viewPl := openPlane(t, 16, 4)
+	view, err := NewViewport(viewPl, th, ViewportOptions{Scrollbars: true, Wrap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view.SetLines([]string{"alpha", "bravo", "charlie", "delta", "echo"})
+	view.Draw()
+	cell, ok := viewPl.Cell(0, 0)
+	if !ok || cell.Style.BG != th.Background || cell.Style.FG != th.Foreground {
+		t.Fatalf("viewport %#v", cell.Style)
+	}
+	if view.Offer(daifuku.MouseEvent{X: 0, Y: 0, Button: daifuku.ButtonWheelDown, Action: daifuku.MouseWheel}) {
+		t.Fatal("viewport consumed a wheel event without WithMouse")
+	}
+	if _, y := view.Offset(); y != 0 {
+		t.Fatalf("viewport scrolled without WithMouse: y=%d", y)
+	}
+
+	_, inPl := openPlane(t, 12, 1)
+	input, err := NewTextInput(inPl, th, TextInputOptions{Value: "rom"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.Draw()
+	ic, ok := inPl.Cell(0, 0)
+	if !ok || ic.Style.FG != th.Foreground || ic.Style.BG != th.Background {
+		t.Fatalf("input %#v", ic.Style)
+	}
+	input.SetFocused(true)
+	input.Draw()
+	cursor, ok := inPl.Cell(3, 0)
+	if !ok || cursor.Style != th.Styles().Selected {
+		t.Fatalf("focused input cursor %#v", cursor.Style)
+	}
+
+	_, selPl := openPlane(t, 24, 1)
+	sel, err := NewSelect(selPl, th, SelectOptions{
+		Label: "Kind", Values: []string{"nes", "snes"}, Focused: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel.Draw()
+	sc, ok := selPl.Cell(0, 0)
+	if !ok || sc.Style != th.Styles().Selected {
+		t.Fatalf("focused select %#v", sc.Style)
+	}
+	if !strings.Contains(planeText(selPl), "nes") {
+		t.Fatalf("select\n%s", planeText(selPl))
+	}
+
+	_, togPl := openPlane(t, 16, 1)
+	tog, err := NewToggle(togPl, th, ToggleOptions{Label: "Hash", Checked: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tog.Draw()
+	tc, ok := togPl.Cell(0, 0)
+	if !ok || tc.Style.FG != th.Green {
+		t.Fatalf("checked toggle %#v", tc.Style)
+	}
+
+	_, formPl := openPlane(t, 28, 4)
+	form, err := NewForm(formPl, th, FormOptions{
+		LabelWidth: 8,
+		Fields: []FormField{
+			{Name: "name", Label: "Name", Text: TextInputOptions{Value: "Yaki"}},
+			{Name: "ok", Label: "OK", Kind: FieldToggle, Toggle: ToggleOptions{Checked: true}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(form.Close)
+	form.Draw()
+	label, ok := formPl.Cell(0, 0)
+	if !ok || label.Style.FG != th.Bright || label.Style.Attr&daifuku.Bold == 0 {
+		t.Fatalf("focused form label %#v", label.Style)
+	}
+	if strings.Contains(planeText(formPl), th.Name) {
+		t.Fatal("form drew the theme name")
+	}
+
+	_, tablePl := openPlane(t, 24, 4)
+	table, err := NewTable(tablePl, th, TableOptions{
+		Header:    true,
+		Zebra:     true,
+		Selection: SelectRow,
+		Columns: []Column{
+			{Title: "Name", Width: Flex(1)},
+			{Title: "Qty", Width: Fixed(4), Align: AlignRight},
+		},
+		Rows: [][]Cell{
+			{{Text: "nes"}, {Text: "2"}},
+			{{Text: "snes"}, {Text: "1"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table.Draw()
+	header, ok := tablePl.Cell(0, 0)
+	if !ok || header.Style.FG != th.Bright || header.Style.Attr&daifuku.Bold == 0 {
+		t.Fatalf("table header %#v", header.Style)
+	}
+	row, ok := tablePl.Cell(0, 1)
+	if !ok || row.Style != th.Styles().Selected {
+		t.Fatalf("selected table row %#v", row.Style)
+	}
+	if table.Offer(daifuku.MouseEvent{X: 0, Y: 2, Button: daifuku.ButtonLeft, Action: daifuku.MousePress}) {
+		t.Fatal("table consumed a click without WithMouse")
+	}
 }
 
 func TestMenuOfferMovesActiveItem(t *testing.T) {

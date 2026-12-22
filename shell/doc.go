@@ -5,8 +5,10 @@
 //
 // A Shell draws a full-width Tokyo Night menu bar, an optional info
 // panel, a framed workspace, an optional output or progress panel, and a
-// full-width status bar. The app draws into Main, the content plane
-// inside the workspace frame.
+// full-width status bar. The five bands are children of the screen root,
+// created once with ui.NewLayout. Resize moves those planes in place.
+// A hidden optional band is clipped outside the root instead of closed.
+// The app draws into Main, the content plane inside the workspace frame.
 //
 // The menu bar shows Options.Title and menu items. It never shows the
 // active theme name. The theme is a background setting.

@@ -58,6 +58,45 @@ func TestWrappersUseTokyoNightPalettes(t *testing.T) {
 			t.Errorf("%s buttons %#v", name, buttons)
 		}
 
+		view := ViewportStyles(th)
+		if view.Style.BG != th.Background || view.ScrollbarStyle.FG != th.Muted {
+			t.Errorf("%s viewport %#v", name, view)
+		}
+
+		input := TextInputStyles(th)
+		if input.Style.BG != th.Background || input.FocusStyle != th.Styles().Selected {
+			t.Errorf("%s text input %#v", name, input)
+		}
+		if input.ErrorStyle.FG != th.Red {
+			t.Errorf("%s text input error %#v", name, input.ErrorStyle)
+		}
+
+		sel := SelectStyles(th)
+		if sel.Style.BG != th.Background || sel.FocusStyle != th.Styles().Selected {
+			t.Errorf("%s select %#v", name, sel)
+		}
+
+		tog := ToggleStyles(th)
+		if tog.Style.BG != th.Background || tog.CheckedStyle.FG != th.Green {
+			t.Errorf("%s toggle %#v", name, tog)
+		}
+
+		form := FormChrome(th)
+		if form.Style.BG != th.Background || form.FocusLabel.FG != th.Bright {
+			t.Errorf("%s form %#v", name, form)
+		}
+		if form.Error.FG != th.Red {
+			t.Errorf("%s form error %#v", name, form.Error)
+		}
+
+		table := TableStyles(th)
+		if table.Style.BG != th.Background || table.SelectedStyle != th.Styles().Selected {
+			t.Errorf("%s table %#v", name, table)
+		}
+		if table.HeaderStyle.FG != th.Bright || table.ZebraStyle.FG != th.Secondary {
+			t.Errorf("%s table header %#v zebra %#v", name, table.HeaderStyle, table.ZebraStyle)
+		}
+
 		for _, st := range []daifuku.Style{
 			panel.Fill, panel.BorderStyle, panel.TitleStyle, panel.FocusBorder, panel.FocusTitle,
 			menu.Style, menu.ActiveSt, menu.Disabled,
@@ -65,6 +104,12 @@ func TestWrappersUseTokyoNightPalettes(t *testing.T) {
 			prog.Filled, prog.Empty, prog.Text,
 			list.Style, list.Focus, list.CheckedSt,
 			buttons.Style, buttons.Focus, buttons.Disabled,
+			view.Style, view.ScrollbarStyle,
+			input.Style, input.FocusStyle, input.PlaceholderStyle, input.ErrorStyle,
+			sel.Style, sel.FocusStyle,
+			tog.Style, tog.FocusStyle, tog.CheckedStyle,
+			form.Style, form.Label, form.FocusLabel, form.Error,
+			table.Style, table.HeaderStyle, table.SelectedStyle, table.ZebraStyle, table.ScrollbarStyle,
 		} {
 			if st == (daifuku.Style{}) {
 				t.Errorf("%s left a zero style", name)

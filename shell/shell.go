@@ -42,6 +42,7 @@ type Shell struct {
 	theme theme.Theme
 	inert bool
 
+	bands    *ui.Layout
 	menuPl   *daifuku.Plane
 	infoPl   *daifuku.Plane
 	infoIn   *daifuku.Plane
@@ -154,7 +155,6 @@ func (s *Shell) SetInfo(on bool) {
 		return
 	}
 	s.opts.Info = on
-	s.syncInfo()
 	s.layout()
 }
 
@@ -164,7 +164,6 @@ func (s *Shell) SetOutput(on bool) {
 		return
 	}
 	s.opts.Output = on
-	s.syncOutput()
 	s.layout()
 }
 
@@ -249,9 +248,10 @@ func (s *Shell) Output() *daifuku.Plane {
 	return s.outIn
 }
 
-// Progress is the output progress bar, or nil when Progress was not set.
+// Progress is the output progress bar, or nil when Progress was not set
+// or the output panel is hidden.
 func (s *Shell) Progress() *ui.ProgressBar {
-	if s == nil {
+	if s == nil || !s.opts.Output {
 		return nil
 	}
 	return s.progress
@@ -344,17 +344,35 @@ func (s *Shell) modalOpen() bool {
 }
 
 func (s *Shell) mount() {
-	w, h := s.scr.Size()
-	if w < 1 {
-		w = 1
+	root := s.scr.Root()
+	bands, err := ui.NewLayout(root, 5)
+	if err != nil || bands == nil {
+		s.inert = true
+		return
 	}
-	if h < 1 {
-		h = 1
+	s.bands = bands
+	planes := bands.Planes()
+	if len(planes) != 5 {
+		bands.Close()
+		s.bands = nil
+		s.inert = true
+		return
 	}
-	s.menuPl = s.scr.NewPlane(0, 0, w, 1)
-	s.statusPl = s.scr.NewPlane(0, 0, w, 1)
-	s.mainPl = s.scr.NewPlane(0, 0, w, 1)
-	s.mainIn = s.mainPl.NewPlane(0, 0, 1, 1)
+	s.menuPl = planes[0]
+	s.infoPl = planes[1]
+	s.mainPl = planes[2]
+	s.outPl = planes[3]
+	s.statusPl = planes[4]
+	if s.mainPl != nil {
+		s.mainIn = s.mainPl.NewPlane(0, 0, 1, 1)
+	}
+	if s.infoPl != nil {
+		s.infoIn = s.infoPl.NewPlane(0, 0, 1, 1)
+	}
+	if s.outPl != nil {
+		s.outIn = s.outPl.NewPlane(0, 0, 1, 1)
+		s.progPl = s.outPl.NewPlane(0, 0, 1, 1)
+	}
 
 	menu, err := ui.NewMenuBar(s.menuPl, s.theme, ui.BarOptions{
 		Left:  s.opts.Title,
@@ -371,8 +389,20 @@ func (s *Shell) mount() {
 	if err == nil {
 		s.main = main
 	}
-	s.syncInfo()
-	s.syncOutput()
+	info, err := ui.NewPanel(s.infoPl, s.theme, ui.PanelOptions{Title: s.opts.InfoTitle})
+	if err == nil {
+		s.info = info
+	}
+	out, err := ui.NewPanel(s.outPl, s.theme, ui.PanelOptions{Title: s.opts.OutputTitle})
+	if err == nil {
+		s.output = out
+	}
+	if s.opts.Progress && s.progPl != nil {
+		prog, err := ui.NewProgressBar(s.progPl, s.theme, ui.ProgressBarOptions{ShowPercent: true})
+		if err == nil {
+			s.progress = prog
+		}
+	}
 	s.layout()
 }
 
@@ -486,22 +516,40 @@ func (s *Shell) layout() {
 		mainH = 1
 	}
 
-	place(s.menuPl, 0, 0, w, menuH)
+	menuR := ui.Rect{X: 0, Y: 0, W: w, H: menuH}
 	y := menuH
+	infoR := ui.Rect{}
 	if infoH > 0 {
-		s.syncInfo()
-		place(s.infoPl, 0, y, w, infoH)
-		s.fitInner(s.info, s.infoIn)
+		infoR = ui.Rect{X: 0, Y: y, W: w, H: infoH}
 		y += infoH
-	} else {
-		s.closeInfo()
 	}
-	place(s.mainPl, 0, y, w, mainH)
-	s.fitInner(s.main, s.mainIn)
+	mainR := ui.Rect{X: 0, Y: y, W: w, H: mainH}
 	y += mainH
+	outR := ui.Rect{}
 	if outH > 0 {
-		s.syncOutput()
-		place(s.outPl, 0, y, w, outH)
+		outR = ui.Rect{X: 0, Y: y, W: w, H: outH}
+		y += outH
+	}
+	statusR := ui.Rect{}
+	if statusH > 0 {
+		statusR = ui.Rect{X: 0, Y: h - 1, W: w, H: 1}
+	}
+	if menuH+infoH+mainH+outH+statusH == h {
+		rows := ui.Split(ui.Rect{W: w, H: h}, ui.Vertical, []ui.Constraint{
+			ui.Fixed(menuH), ui.Fixed(infoH), ui.Fixed(mainH), ui.Fixed(outH), ui.Fixed(statusH),
+		}, 0)
+		if len(rows) == 5 {
+			menuR, infoR, mainR, outR, statusR = rows[0], rows[1], rows[2], rows[3], rows[4]
+		}
+	}
+	if s.bands != nil {
+		s.bands.Sync([]ui.Rect{menuR, infoR, mainR, outR, statusR})
+	}
+	if infoH > 0 {
+		s.fitInner(s.info, s.infoIn)
+	}
+	s.fitInner(s.main, s.mainIn)
+	if outH > 0 {
 		if s.opts.Progress {
 			in := ui.Rect{}
 			if s.output != nil {
@@ -518,23 +566,6 @@ func (s *Shell) layout() {
 		} else {
 			s.fitInner(s.output, s.outIn)
 		}
-		y += outH
-	} else {
-		s.closeOutput()
-	}
-	if statusH > 0 {
-		if s.statusPl == nil {
-			s.statusPl = s.scr.NewPlane(0, h-1, w, 1)
-			status, err := ui.NewStatusBar(s.statusPl, s.theme, ui.BarOptions{})
-			if err == nil {
-				s.status = status
-			}
-		}
-		place(s.statusPl, 0, h-1, w, 1)
-	} else if s.statusPl != nil {
-		s.statusPl.Close()
-		s.statusPl = nil
-		s.status = nil
 	}
 
 	if s.menu != nil {
@@ -566,104 +597,19 @@ func (s *Shell) fitInner(panel *ui.Panel, inner *daifuku.Plane) {
 	place(inner, in.X, in.Y, w, h)
 }
 
-func (s *Shell) syncInfo() {
-	if s.inert || s.scr == nil {
-		return
-	}
-	if !s.opts.Info {
-		s.closeInfo()
-		return
-	}
-	if s.infoPl != nil {
-		return
-	}
-	w, _ := s.scr.Size()
-	if w < 1 {
-		w = 1
-	}
-	s.infoPl = s.scr.NewPlane(0, 1, w, 1)
-	if s.infoPl == nil {
-		return
-	}
-	s.infoIn = s.infoPl.NewPlane(0, 0, 1, 1)
-	info, err := ui.NewPanel(s.infoPl, s.theme, ui.PanelOptions{Title: s.opts.InfoTitle})
-	if err == nil {
-		s.info = info
-	}
-}
-
-func (s *Shell) syncOutput() {
-	if s.inert || s.scr == nil {
-		return
-	}
-	if !s.opts.Output {
-		s.closeOutput()
-		return
-	}
-	if s.outPl != nil {
-		return
-	}
-	w, _ := s.scr.Size()
-	if w < 1 {
-		w = 1
-	}
-	s.outPl = s.scr.NewPlane(0, 1, w, 1)
-	if s.outPl == nil {
-		return
-	}
-	s.outIn = s.outPl.NewPlane(0, 0, 1, 1)
-	s.progPl = s.outPl.NewPlane(0, 0, 1, 1)
-	out, err := ui.NewPanel(s.outPl, s.theme, ui.PanelOptions{Title: s.opts.OutputTitle})
-	if err == nil {
-		s.output = out
-	}
-	if s.opts.Progress && s.progPl != nil {
-		prog, err := ui.NewProgressBar(s.progPl, s.theme, ui.ProgressBarOptions{ShowPercent: true})
-		if err == nil {
-			s.progress = prog
-		}
-	}
-}
-
-func (s *Shell) closeInfo() {
-	if s.infoIn != nil {
-		s.infoIn.Close()
-		s.infoIn = nil
-	}
-	if s.infoPl != nil {
-		s.infoPl.Close()
-		s.infoPl = nil
-	}
-	s.info = nil
-}
-
-func (s *Shell) closeOutput() {
-	if s.progPl != nil {
-		s.progPl.Close()
-		s.progPl = nil
-	}
-	if s.outIn != nil {
-		s.outIn.Close()
-		s.outIn = nil
-	}
-	if s.outPl != nil {
-		s.outPl.Close()
-		s.outPl = nil
-	}
-	s.output = nil
-	s.progress = nil
-}
-
 func (s *Shell) unmount() {
-	s.closeInfo()
-	s.closeOutput()
-	for _, p := range []*daifuku.Plane{s.mainIn, s.mainPl, s.statusPl, s.menuPl} {
+	for _, p := range []*daifuku.Plane{s.infoIn, s.mainIn, s.outIn, s.progPl} {
 		if p != nil {
 			p.Close()
 		}
 	}
-	s.mainIn, s.mainPl, s.statusPl, s.menuPl = nil, nil, nil, nil
-	s.menu, s.status, s.main = nil, nil, nil
+	if s.bands != nil {
+		s.bands.Close()
+		s.bands = nil
+	}
+	s.infoIn, s.mainIn, s.outIn, s.progPl = nil, nil, nil, nil
+	s.menuPl, s.infoPl, s.mainPl, s.outPl, s.statusPl = nil, nil, nil, nil, nil
+	s.menu, s.status, s.main, s.info, s.output, s.progress = nil, nil, nil, nil, nil, nil
 }
 
 func place(p *daifuku.Plane, x, y, w, h int) {

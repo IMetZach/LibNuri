@@ -17,7 +17,7 @@ The TUI library is Daifuku, [`github.com/IMetZach/daifuku`](https://github.com/I
 | `xdg` | XDG config, state, and cache directories, `~/.config/nuri`, and `~` expansion |
 | `notify` | MochiMux client for `MOCHIMUX_NOTIFY_SOCKET` |
 | `filebrowser` | File picker on Daifuku `widgets.FileBrowser`. Tokyo Night styles, inline and overlay, bookmarks, last-used paths |
-| `ui` | Tokyo Night wrappers for Daifuku `ui`: Panel, Bar, ProgressBar, CheckList, ButtonBar, and a resize-safe Modal |
+| `ui` | Tokyo Night wrappers for Daifuku `ui`: Panel, Bar, ProgressBar, CheckList, ButtonBar, Viewport, TextInput, Select, Toggle, Form, Table, layout helpers, and a resize-safe Modal |
 | `shell` | Framed app layout: full-width menu bar, optional info panel, workspace, optional output/progress, status bar |
 
 Apps import `github.com/IMetZach/LibNuri/<package>`. `internal/picker` is shared drawing for the palette and the switcher. Apps do not import it.
@@ -26,9 +26,9 @@ Apps import `github.com/IMetZach/LibNuri/<package>`. `internal/picker` is shared
 
 `filebrowser.NewInline` draws into a plane the app owns. `filebrowser.NewOverlay` is a modal picker. Offer an open overlay before the composer. While it is open it consumes keys, including `Ctrl+P` and `Ctrl+K`. While it is closed it consumes nothing. Digits `1`–`9` jump to bookmarks: home, the working directory, then caller bookmarks. Last-used paths live under the app state directory when `Options.App` is set. Mouse tracking stays off unless the screen was opened with `WithMouse`.
 
-`ui.NewPanel`, `ui.NewMenuBar`, `ui.NewStatusBar`, `ui.NewProgressBar`, `ui.NewCheckList`, and `ui.NewButtonBar` apply Tokyo Night styles and return the Daifuku widgets. Style mappers (`PanelStyles`, `MenuBarStyles`, and the rest) are available when an app fills its own options. `ui.NewModal` wraps Daifuku's modal: Draw paints a themed panel, and Resize remounts a visible overlay after closing the previous plane. Rebuild widgets bound to `Plane` or `InnerPlane` after a remount. Menu and status bars never print the theme name.
+`ui.NewPanel`, `ui.NewMenuBar`, `ui.NewStatusBar`, `ui.NewProgressBar`, `ui.NewCheckList`, `ui.NewButtonBar`, `ui.NewViewport`, `ui.NewTextInput`, `ui.NewSelect`, `ui.NewToggle`, `ui.NewForm`, and `ui.NewTable` apply Tokyo Night styles and return the Daifuku widgets. Style mappers (`PanelStyles`, `MenuBarStyles`, and the rest) are available when an app fills its own options. `ui.Split`, `ui.NewLayout`, and `ui.SyncPlanes` place rectangles and child planes; they have no theme colors. `ui.NewModal` wraps Daifuku's modal: Draw paints a themed panel, and Resize remounts a visible overlay after closing the previous plane. Rebuild widgets bound to `Plane` or `InnerPlane` after a remount. Menu and status bars never print the theme name. Mouse events stay ignored unless the screen was opened with `WithMouse`.
 
-`shell.New` lays out a full-width menu bar, an optional info panel, a framed workspace, an optional output or progress panel, and a full-width status bar. The app draws into `Main`. With a registry, the shell owns the palette (`Ctrl+P`) and always owns the switcher (`Ctrl+K`). Offer events to the shell first. While a modal is visible, those chords are consumed and do not open the overlays. The menu bar shows the app title, not the theme name.
+`shell.New` lays out a full-width menu bar, an optional info panel, a framed workspace, an optional output or progress panel, and a full-width status bar. Those five bands are children of the screen root, created once with `ui.NewLayout` and moved in place on resize. A hidden optional band is clipped outside the root. The app draws into `Main`. With a registry, the shell owns the palette (`Ctrl+P`) and always owns the switcher (`Ctrl+K`). Offer events to the shell first. While a modal is visible, those chords are consumed and do not open the overlays. The menu bar shows the app title, not the theme name.
 
 `theme.Load` reads a user TOML file, then the embed, then `tokyo-night`. Colors are `daifuku.Color`. `Theme.Styles()` returns Daifuku styles.
 

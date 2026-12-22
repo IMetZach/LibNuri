@@ -196,9 +196,13 @@ func TestResizeRelayoutsMainPlane(t *testing.T) {
 	scr := openScreen(t, 40, 12)
 	sh := New(scr, Options{Title: "YakiPulse", Info: true, Output: true})
 	t.Cleanup(sh.Close)
-	before, _ := sh.Main().Size()
+	main := sh.Main()
+	before, _ := main.Size()
 	if sh.Offer(daifuku.ResizeEvent{Width: 40, Height: 12}) {
 		t.Fatal("resize consumed")
+	}
+	if sh.Main() != main {
+		t.Fatal("resize replaced the main plane")
 	}
 	afterW, afterH := sh.Main().Size()
 	if afterW != before {
@@ -210,5 +214,34 @@ func TestResizeRelayoutsMainPlane(t *testing.T) {
 	mw, _ := sh.Menu().Plane().Size()
 	if mw != 40 {
 		t.Fatalf("menu width %d", mw)
+	}
+}
+
+func TestHiddenOptionalBandsStayOffTheGetters(t *testing.T) {
+	scr := openScreen(t, 40, 16)
+	sh := New(scr, Options{Title: "YakiPulse", Output: true, Progress: true})
+	t.Cleanup(sh.Close)
+	if sh.Info() != nil {
+		t.Fatal("info started visible")
+	}
+	if sh.Output() == nil || sh.Progress() == nil {
+		t.Fatal("output started hidden")
+	}
+	sh.SetOutput(false)
+	if sh.Output() != nil || sh.Progress() != nil {
+		t.Fatal("hidden output still returned a plane")
+	}
+	sh.SetInfo(true)
+	if sh.Info() == nil {
+		t.Fatal("info did not show")
+	}
+	info := sh.Info()
+	sh.SetInfo(false)
+	if sh.Info() != nil {
+		t.Fatal("info did not hide")
+	}
+	sh.SetInfo(true)
+	if sh.Info() != info {
+		t.Fatal("showing info replaced the content plane")
 	}
 }

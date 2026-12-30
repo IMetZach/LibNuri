@@ -23,32 +23,38 @@ type ModalOptions struct {
 //
 // Show mounts the overlay. Hide closes it. Resize remounts a visible
 // overlay for the current screen size and closes the previous plane
-// first. Draw paints a themed focused panel and never calls NewPlane.
-// Draw does not use daifuku/ui.Modal.Draw, which would ignore the theme.
+// first. Draw paints the themed panel through Daifuku's modal and never
+// calls NewPlane.
 //
 // After Show or Resize, Plane and InnerPlane are new handles. Rebuild
-// any widget that was bound to the previous plane.
+// any widget that was bound to the previous plane. InnerPlane is the
+// Daifuku content plane clipped to InnerRect. Same-geometry Show reuses
+// both handles.
 type Modal struct {
 	theme theme.Theme
 	raw   *dui.Modal
 	title string
-	inner *daifuku.Plane
 	gen   int
 }
 
 // NewModal builds a hidden overlay on scr. A nil screen returns
 // daifuku/ui.ErrNilScreen.
 func NewModal(scr *daifuku.Screen, th theme.Theme, opts ModalOptions) (*Modal, error) {
+	th = resolveTheme(th)
+	panel := modalPanelStyles(th)
+	panel.Title = opts.Title
+	panel.Focused = true
 	raw, err := dui.NewModal(scr, dui.ModalOptions{
 		Title:  opts.Title,
 		Width:  opts.Width,
 		Height: opts.Height,
 		Z:      opts.Z,
+		Panel:  panel,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &Modal{theme: resolveTheme(th), raw: raw, title: opts.Title}, nil
+	return &Modal{theme: th, raw: raw, title: opts.Title}, nil
 }
 
 // Screen is the screen the overlay mounts on.
@@ -67,13 +73,13 @@ func (m *Modal) Plane() *daifuku.Plane {
 	return m.raw.Plane()
 }
 
-// InnerPlane is a child covering InnerRect, or nil while hidden.
+// InnerPlane is the content plane covering InnerRect, or nil while hidden.
 // After Resize the previous InnerPlane is closed; call InnerPlane again.
 func (m *Modal) InnerPlane() *daifuku.Plane {
-	if m == nil {
+	if m == nil || m.raw == nil {
 		return nil
 	}
-	return m.inner
+	return m.raw.Content()
 }
 
 // Generation increments each time the overlay remounts. Compare it after
@@ -109,22 +115,26 @@ func (m *Modal) Visible() bool {
 	return m != nil && m.raw != nil && m.raw.Visible()
 }
 
-// Place pins the overlay at x, y on the next Show or Resize.
+// Place pins the overlay at x, y. A visible overlay remounts at the new
+// origin.
 func (m *Modal) Place(x, y int) {
 	if m == nil || m.raw == nil {
 		return
 	}
+	before := m.raw.Plane()
 	m.raw.Place(x, y)
-	m.syncInner()
+	m.noteRemount(before)
 }
 
-// Center puts the overlay back in the middle of the screen.
+// Center puts the overlay back in the middle of the screen. A visible
+// overlay remounts when the origin changes.
 func (m *Modal) Center() {
 	if m == nil || m.raw == nil {
 		return
 	}
+	before := m.raw.Plane()
 	m.raw.Center()
-	m.syncInner()
+	m.noteRemount(before)
 }
 
 // Show mounts the overlay. A plane that is already mounted is reused.
@@ -134,10 +144,7 @@ func (m *Modal) Show() {
 	}
 	before := m.raw.Plane()
 	m.raw.Show()
-	if m.raw.Plane() != before {
-		m.gen++
-	}
-	m.syncInner()
+	m.noteRemount(before)
 }
 
 // Hide closes the overlay plane. A later Show mounts a new one.
@@ -145,7 +152,6 @@ func (m *Modal) Hide() {
 	if m == nil || m.raw == nil {
 		return
 	}
-	m.dropInner()
 	m.raw.Hide()
 }
 
@@ -160,13 +166,9 @@ func (m *Modal) Resize() {
 	if m == nil || m.raw == nil {
 		return
 	}
-	m.dropInner()
 	before := m.raw.Plane()
 	m.raw.Resize()
-	if m.raw.Visible() && m.raw.Plane() != before {
-		m.gen++
-	}
-	m.syncInner()
+	m.noteRemount(before)
 }
 
 // ResizeTo remounts a visible overlay as if the screen were w by h.
@@ -174,13 +176,9 @@ func (m *Modal) ResizeTo(w, h int) {
 	if m == nil || m.raw == nil {
 		return
 	}
-	m.dropInner()
 	before := m.raw.Plane()
 	m.raw.ResizeTo(w, h)
-	if m.raw.Visible() && m.raw.Plane() != before {
-		m.gen++
-	}
-	m.syncInner()
+	m.noteRemount(before)
 }
 
 // InnerRect is the content rectangle of the themed panel. A hidden
@@ -195,24 +193,18 @@ func (m *Modal) InnerRect() Rect {
 // Draw paints a focused Tokyo Night panel on the overlay plane. A hidden
 // modal draws nothing and does not create a plane.
 func (m *Modal) Draw() {
-	if m == nil || !m.Visible() {
+	if m == nil || m.raw == nil {
 		return
 	}
-	plane := m.raw.Plane()
-	if plane == nil {
+	m.raw.Draw()
+}
+
+func (m *Modal) noteRemount(before *daifuku.Plane) {
+	if m == nil || m.raw == nil {
 		return
 	}
-	opts := modalPanelStyles(m.theme)
-	opts.Title = m.title
-	opts.Focused = true
-	panel, err := dui.NewPanel(plane, opts)
-	if err != nil {
-		return
-	}
-	panel.Draw()
-	if m.inner != nil {
-		st := m.theme.Styles()
-		m.inner.SetBase(st.Palette)
+	if m.raw.Visible() && m.raw.Plane() != before {
+		m.gen++
 	}
 }
 
@@ -226,46 +218,4 @@ func modalPanelStyles(th theme.Theme) dui.PanelOptions {
 		FocusBorder: onBG(th.Accent, th.PaletteBG).WithAttr(daifuku.Bold),
 		FocusTitle:  onBG(th.Accent, th.PaletteBG).WithAttr(daifuku.Bold),
 	}
-}
-
-func (m *Modal) dropInner() {
-	if m.inner != nil {
-		m.inner.Close()
-		m.inner = nil
-	}
-}
-
-func (m *Modal) syncInner() {
-	if m == nil || !m.Visible() {
-		m.dropInner()
-		return
-	}
-	plane := m.raw.Plane()
-	if plane == nil {
-		m.dropInner()
-		return
-	}
-	in := m.raw.InnerRect()
-	w, h := in.W, in.H
-	if w < 1 {
-		w = 1
-	}
-	if h < 1 {
-		h = 1
-	}
-	if m.inner != nil {
-		ox, oy := m.inner.Origin()
-		iw, ih := m.inner.Size()
-		if ox == in.X && oy == in.Y && iw == w && ih == h {
-			return
-		}
-		m.dropInner()
-	}
-	child := plane.NewPlane(in.X, in.Y, w, h)
-	if child == nil {
-		return
-	}
-	st := m.theme.Styles()
-	child.SetBase(st.Palette)
-	m.inner = child
 }

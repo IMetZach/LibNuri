@@ -5,9 +5,9 @@
 // daifuku/widgets.FileBrowser with Tokyo Night styles, inline and
 // overlay use, bookmarks, and last-used paths.
 //
-// NewInline draws into a plane the app owns. NewOverlay is a modal
-// picker on a *daifuku.Screen. Neither constructor calls Open, Flush,
-// or Screen.Close. The app owns those.
+// NewInline draws into a plane the app owns. NewOverlay is a themed
+// modal picker on a *daifuku.Screen. Neither constructor calls Open,
+// Flush, or Screen.Close. The app owns those.
 //
 // Offer the open overlay before the composer. While the overlay is
 // open it consumes keys the app would otherwise handle, including q,
@@ -30,7 +30,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/IMetZach/LibNuri/internal/paint"
 	"github.com/IMetZach/LibNuri/theme"
+	"github.com/IMetZach/LibNuri/ui"
 	"github.com/IMetZach/daifuku"
 	"github.com/IMetZach/daifuku/widgets"
 )
@@ -70,9 +72,9 @@ type Browser struct {
 	inert     bool
 	open      bool
 	scr       *daifuku.Screen
+	modal     *ui.Modal
 	plane     *daifuku.Plane
 	list      *daifuku.Plane
-	title     *daifuku.Plane
 	marks     *daifuku.Plane
 	foot      *daifuku.Plane
 	browser   *widgets.FileBrowser
@@ -134,6 +136,9 @@ func (b *Browser) SetTitle(title string) {
 		title = defaultTitle
 	}
 	b.opts.Title = title
+	if b.modal != nil {
+		b.modal.SetTitle(title)
+	}
 }
 
 // Open shows the picker, restores the start path, and clears a previous
@@ -218,12 +223,10 @@ func (b *Browser) Draw() {
 		}
 		return
 	}
-	if b.plane == nil {
+	if b.modal == nil || b.plane == nil {
 		return
 	}
-	st := b.theme.Styles()
-	b.plane.Fill(st.Palette)
-	b.drawTitle()
+	b.modal.Draw()
 	b.drawBookmarks()
 	if b.browser != nil {
 		b.browser.Draw()
@@ -413,38 +416,39 @@ func (b *Browser) mountOverlay() {
 	keep := b.snapshot()
 	b.unmount()
 	sw, sh := b.scr.Size()
-	w, h, x, y := overlayRect(sw, sh)
-	plane := b.scr.NewPlane(x, y, w, h)
-	if plane == nil {
+	w, h, _, _ := overlayRect(sw, sh)
+	modal, err := ui.NewModal(b.scr, b.theme, ui.ModalOptions{
+		Title:  b.opts.Title,
+		Width:  w,
+		Height: h,
+	})
+	if err != nil {
+		return
+	}
+	modal.Show()
+	b.modal = modal
+	b.plane = modal.Plane()
+	content := modal.InnerPlane()
+	if content == nil {
 		return
 	}
 	st := b.theme.Styles()
-	plane.SetBase(st.Palette)
-	plane.Fill(st.Palette)
-	plane.Raise()
-	b.plane = plane
-
-	titleH, markH, footH, listY, listH := overlayBands(h)
-	if titleH > 0 {
-		b.title = plane.NewPlane(0, 0, w, titleH)
-		if b.title != nil {
-			b.title.SetBase(st.Palette)
-		}
-	}
+	cw, ch := content.Size()
+	markH, footH, listY, listH := overlayBands(ch)
 	if markH > 0 {
-		b.marks = plane.NewPlane(0, titleH, w, markH)
+		b.marks = content.NewPlane(0, 0, cw, markH)
 		if b.marks != nil {
 			b.marks.SetBase(st.Palette)
 		}
 	}
 	if listH > 0 {
-		b.list = plane.NewPlane(0, listY, w, listH)
+		b.list = content.NewPlane(0, listY, cw, listH)
 		if b.list != nil {
 			b.list.SetBase(st.Palette)
 		}
 	}
 	if footH > 0 {
-		b.foot = plane.NewPlane(0, h-footH, w, footH)
+		b.foot = content.NewPlane(0, ch-footH, cw, footH)
 		if b.foot != nil {
 			b.foot.SetBase(st.Palette)
 		}
@@ -487,12 +491,12 @@ func (b *Browser) restore(s snap) {
 	if s.path != "" && s.path != b.browser.Path() {
 		_ = b.browser.SetPath(s.path)
 	}
-	if s.ok && s.name != "" && s.name != ".." {
-		target := filepath.Join(b.browser.Path(), s.name)
-		if info, err := os.Stat(target); err == nil && !info.IsDir() {
-			_ = b.browser.SetPath(target)
-		} else {
-			focusEntry(b.browser, s.name)
+	if s.ok && s.name != "" {
+		if !b.browser.Focus(s.name) && s.name != ".." {
+			target := filepath.Join(b.browser.Path(), s.name)
+			if info, err := os.Stat(target); err == nil && !info.IsDir() {
+				_ = b.browser.SetPath(target)
+			}
 		}
 	}
 	b.path = b.browser.Path()
@@ -500,14 +504,17 @@ func (b *Browser) restore(s snap) {
 
 func (b *Browser) unmount() {
 	b.closeBrowser()
-	if !b.inline && b.plane != nil {
-		b.plane.Close()
-	}
 	if !b.inline {
+		closeChild(&b.list)
+		closeChild(&b.marks)
+		closeChild(&b.foot)
+		if b.modal != nil {
+			b.modal.Close()
+			b.modal = nil
+		}
 		b.plane = nil
 	}
 	b.list = nil
-	b.title = nil
 	b.marks = nil
 	b.foot = nil
 	b.hits = nil
@@ -622,15 +629,6 @@ func (b *Browser) bookmarkAt(me daifuku.MouseEvent) (int, bool) {
 	return 0, false
 }
 
-func (b *Browser) drawTitle() {
-	if b.title == nil {
-		return
-	}
-	w, _ := b.title.Size()
-	st := daifuku.Style{}.WithFG(b.theme.Bright).WithBG(b.theme.PaletteBG).WithAttr(daifuku.Bold)
-	b.title.SetString(0, 0, pad(b.opts.Title, w), st)
-}
-
 func (b *Browser) drawBookmarks() {
 	b.hits = b.hits[:0]
 	if b.marks == nil {
@@ -670,7 +668,7 @@ func (b *Browser) drawFooter() {
 	if b.Filtering() || b.Query() != "" {
 		text = footerFilter
 	}
-	b.foot.SetString(0, 0, pad(text, w), muted)
+	b.foot.SetString(0, 0, paint.Pad(text, w), muted)
 }
 
 func overlayRect(sw, sh int) (w, h, x, y int) {
@@ -702,20 +700,20 @@ func overlayRect(sw, sh int) (w, h, x, y int) {
 	return w, h, x, y
 }
 
-func overlayBands(h int) (titleH, markH, footH, listY, listH int) {
+func overlayBands(h int) (markH, footH, listY, listH int) {
 	if h < 1 {
-		return 0, 0, 0, 0, 0
+		return 0, 0, 0, 0
 	}
 	if h == 1 {
-		return 0, 0, 0, 0, 1
+		return 0, 0, 0, 1
 	}
 	if h == 2 {
-		return 1, 0, 0, 1, 1
+		return 0, 0, 0, 2
 	}
-	if h < 6 {
-		return 1, 0, 1, 1, h - 2
+	if h < 5 {
+		return 0, 1, 0, h - 1
 	}
-	return 1, 1, 1, 2, h - 3
+	return 1, 1, 1, h - 2
 }
 
 func screenOrigin(plane *daifuku.Plane) (x, y int) {
@@ -731,56 +729,10 @@ func screenOrigin(plane *daifuku.Plane) (x, y int) {
 	return x, y
 }
 
-func focusEntry(br *widgets.FileBrowser, name string) {
-	if br == nil || name == "" {
+func closeChild(p **daifuku.Plane) {
+	if p == nil || *p == nil {
 		return
 	}
-	br.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyHome}})
-	for i := 0; i < 512; i++ {
-		e, ok := br.Selected()
-		if ok && e.Name == name {
-			return
-		}
-		br.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyDown}})
-	}
-}
-
-func pad(s string, cols int) string {
-	if cols <= 0 {
-		return ""
-	}
-	if daifuku.StringWidth(s) > cols {
-		s = clip(s, cols)
-	}
-	w := daifuku.StringWidth(s)
-	if w < cols {
-		s += strings.Repeat(" ", cols-w)
-	}
-	return s
-}
-
-func clip(s string, cols int) string {
-	if cols <= 0 || s == "" {
-		return ""
-	}
-	if daifuku.StringWidth(s) <= cols {
-		return s
-	}
-	var b strings.Builder
-	n := 0
-	for _, r := range s {
-		w := daifuku.StringWidth(string(r))
-		if w < 1 {
-			if n > 0 {
-				b.WriteRune(r)
-			}
-			continue
-		}
-		if n+w > cols {
-			break
-		}
-		b.WriteRune(r)
-		n += w
-	}
-	return b.String()
+	(*p).Close()
+	*p = nil
 }

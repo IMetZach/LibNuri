@@ -457,11 +457,12 @@ func (p *Picker) syncSelector() {
 	if selected < 0 || selected >= len(items) {
 		selected = 0
 	}
-	// Selector always draws its own box on a plane of at least 4x4 and has
-	// no option to turn it off, so the list keeps an inner frame.
+	// The modal already draws a frame, so the list fills its plane. Box
+	// still styles the scroll arrows.
 	sel, err := widgets.NewSelector(p.list, widgets.SelectorOptions{
 		Items:         items,
 		Selected:      selected,
+		HideBox:       true,
 		Body:          st.Palette,
 		SelectedStyle: st.PaletteSelected,
 		Box:           boxStyle,
@@ -495,21 +496,7 @@ func (p *Picker) drawEmpty() {
 		return
 	}
 	muted := daifuku.Style{}.WithFG(p.theme.Muted).WithBG(p.theme.PaletteBG)
-	y := 0
-	x := 0
-	if w >= 4 && h >= 4 {
-		x = 1
-		y = 1
-		w -= 2
-	}
-	if y >= h {
-		return
-	}
-	label := p.empty
-	if daifuku.StringWidth(label) > w {
-		label = paint.Clip(label, w)
-	}
-	p.list.SetString(x, y, paint.Pad(label, w), muted)
+	p.list.SetString(0, 0, paint.Pad(p.empty, w), muted)
 }
 
 func (p *Picker) drawFooter() {
@@ -547,6 +534,7 @@ func overlayRect(sw, sh int) (w, h, x, y int) {
 	if w < 1 {
 		w = 1
 	}
+	// Prompt, top and bottom frame, list rows, footer.
 	h = 1 + 2 + maxVisible + 1
 	maxH := sh - 2
 	if h > maxH {

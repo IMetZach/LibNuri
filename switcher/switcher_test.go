@@ -632,3 +632,26 @@ func TestTypingSelectsTopMatch(t *testing.T) {
 		t.Fatalf("chosen %+v ok=%v, want top match %s", got, ok, want)
 	}
 }
+
+func TestMouseClickReachesTenthRow(t *testing.T) {
+	scr := openScreenMouse(t, 80, 24)
+	s := New(scr, theme.TokyoNight())
+	items := make([]Item, 12)
+	for i := range items {
+		id := "room-" + string(rune('a'+i))
+		items[i] = Item{ID: id, Title: id}
+	}
+	s.SetItems(items)
+	s.Offer(ctrl('k'))
+	s.Draw()
+	ox, oy := s.pick.Plane().Origin()
+	// Row 0 is the panel border and row 1 the prompt, so the tenth item
+	// is on row 11.
+	if !s.Offer(daifuku.MouseEvent{X: ox + 3, Y: oy + 11, Button: daifuku.ButtonLeft, Action: daifuku.MousePress}) {
+		t.Fatal("row click was not consumed")
+	}
+	s.Offer(key(daifuku.KeyEnter))
+	if got, ok := s.Chosen(); !ok || got.ID != items[9].ID {
+		t.Fatalf("click chosen %+v ok=%v, want %s", got, ok, items[9].ID)
+	}
+}

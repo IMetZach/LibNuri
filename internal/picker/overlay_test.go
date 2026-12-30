@@ -4,6 +4,7 @@
 package picker
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -65,7 +66,7 @@ func TestSetItemsReusesSelectorAndSelectsFirst(t *testing.T) {
 		t.Fatal("SetItems rebuilt the selector")
 	}
 	ox, oy := p.Plane().Origin()
-	p.Offer(daifuku.MouseEvent{X: ox + 3, Y: oy + 4, Button: daifuku.ButtonLeft, Action: daifuku.MousePress})
+	p.Offer(daifuku.MouseEvent{X: ox + 3, Y: oy + 3, Button: daifuku.ButtonLeft, Action: daifuku.MousePress})
 	if idx, ok := p.Selected(); !ok || idx != 0 {
 		t.Fatalf("selected %d ok=%v after shrinking the list", idx, ok)
 	}
@@ -100,5 +101,61 @@ func TestContentSitsInsideModalFrame(t *testing.T) {
 		if pw != cw || ph != ch || x != 1 || y != 1 {
 			t.Fatalf("child parent %d,%d %dx%d, want content %dx%d", x, y, pw, ph, cw, ch)
 		}
+	}
+}
+
+func listRows(p *daifuku.Plane) []string {
+	w, h := p.Size()
+	rows := make([]string, h)
+	for y := range rows {
+		var b strings.Builder
+		for x := 0; x < w; x++ {
+			cell, ok := p.Cell(x, y)
+			if !ok || cell.Text == "" {
+				b.WriteByte(' ')
+				continue
+			}
+			b.WriteString(cell.Text)
+		}
+		rows[y] = b.String()
+	}
+	return rows
+}
+
+func TestListShowsTenRowsWithoutInnerBox(t *testing.T) {
+	scr := openScreen(t, 80, 24, false)
+	p := New(scr, theme.TokyoNight(), Options{Title: "Commands", Footer: "esc close", Chord: 'p'})
+	p.Open()
+	items := make([]Item, 12)
+	for i := range items {
+		items[i] = Item{Option: fmt.Sprintf("item-%02d", i)}
+	}
+	p.SetItems(items)
+	p.Draw()
+	if w, h := p.Plane().Size(); w != 52 || h != 14 {
+		t.Fatalf("overlay %dx%d, want 52x14", w, h)
+	}
+	rows := listRows(p.list)
+	if len(rows) != 10 {
+		t.Fatalf("list has %d rows, want 10", len(rows))
+	}
+	for i, row := range rows {
+		if want := items[i].Option; !strings.HasPrefix(row, want) {
+			t.Fatalf("row %d = %q, want %q at the left edge", i, row, want)
+		}
+		if strings.ContainsAny(row, "┌┐└┘─│") {
+			t.Fatalf("row %d draws an inner box: %q", i, row)
+		}
+	}
+	p.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyEnd}})
+	p.Draw()
+	if last := listRows(p.list)[9]; !strings.HasPrefix(last, "item-11") {
+		t.Fatalf("last row after End = %q", last)
+	}
+
+	p.SetItems(nil)
+	p.Draw()
+	if first := listRows(p.list)[0]; !strings.HasPrefix(first, defaultEmpty) {
+		t.Fatalf("empty label row = %q", first)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/IMetZach/LibNuri/theme"
+	"github.com/IMetZach/daifuku"
 )
 
 func TestOverlayDrawsThemedPanelWithoutThemeName(t *testing.T) {
@@ -47,5 +48,57 @@ func TestOverlayDrawsThemedPanelWithoutThemeName(t *testing.T) {
 	th := theme.TokyoNight()
 	if !ok || corner.Style.BG != th.PaletteBG || corner.Style.FG != th.Accent {
 		t.Fatalf("focused border %#v", corner.Style)
+	}
+}
+
+func TestSetItemsReusesSelectorAndSelectsFirst(t *testing.T) {
+	scr := openScreen(t, 80, 24, true)
+	p := New(scr, theme.TokyoNight(), Options{Title: "Commands", Chord: 'p'})
+	p.Open()
+	items := []Item{{Option: "alpha"}, {Option: "beta"}, {Option: "gamma"}}
+	p.SetItems(items)
+	p.Draw()
+	sel := p.selector
+	p.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyEnd}})
+	p.SetItems(items[:2])
+	if p.selector != sel {
+		t.Fatal("SetItems rebuilt the selector")
+	}
+	ox, oy := p.Plane().Origin()
+	p.Offer(daifuku.MouseEvent{X: ox + 3, Y: oy + 4, Button: daifuku.ButtonLeft, Action: daifuku.MousePress})
+	if idx, ok := p.Selected(); !ok || idx != 0 {
+		t.Fatalf("selected %d ok=%v after shrinking the list", idx, ok)
+	}
+
+	p.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyDown}})
+	p.SetItems(items)
+	if item, ok := sel.Selected(); !ok || item.Option != "alpha" {
+		t.Fatalf("selector kept %+v, want the first item", item)
+	}
+	if idx, ok := p.Selected(); !ok || idx != 0 {
+		t.Fatalf("selected %d ok=%v, want 0", idx, ok)
+	}
+}
+
+func TestContentSitsInsideModalFrame(t *testing.T) {
+	scr := openScreen(t, 80, 24, false)
+	p := New(scr, theme.TokyoNight(), Options{Title: "Commands", Footer: "esc close", Chord: 'p'})
+	p.Open()
+	old := p.modal.InnerPlane()
+	p.Offer(daifuku.ResizeEvent{Width: 80, Height: 24})
+	if _, ok := old.Cell(0, 0); ok {
+		t.Fatal("resize left the previous content plane open")
+	}
+	content := p.modal.InnerPlane()
+	cw, ch := content.Size()
+	for _, child := range []*daifuku.Plane{p.prompt, p.list, p.foot} {
+		if child == nil {
+			t.Fatal("missing content child")
+		}
+		pw, ph := child.Parent().Size()
+		x, y := child.Parent().Origin()
+		if pw != cw || ph != ch || x != 1 || y != 1 {
+			t.Fatalf("child parent %d,%d %dx%d, want content %dx%d", x, y, pw, ph, cw, ch)
+		}
 	}
 }

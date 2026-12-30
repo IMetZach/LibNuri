@@ -41,15 +41,14 @@ type Modal struct {
 // daifuku/ui.ErrNilScreen.
 func NewModal(scr *daifuku.Screen, th theme.Theme, opts ModalOptions) (*Modal, error) {
 	th = resolveTheme(th)
-	panel := modalPanelStyles(th)
-	panel.Title = opts.Title
-	panel.Focused = true
+	// The title lives only on ModalOptions.Title. Daifuku falls back to
+	// Panel.Title when that is empty, which would undo SetTitle("").
 	raw, err := dui.NewModal(scr, dui.ModalOptions{
 		Title:  opts.Title,
 		Width:  opts.Width,
 		Height: opts.Height,
 		Z:      opts.Z,
-		Panel:  panel,
+		Panel:  modalPanelStyles(th),
 	})
 	if err != nil {
 		return nil, err
@@ -74,7 +73,8 @@ func (m *Modal) Plane() *daifuku.Plane {
 }
 
 // InnerPlane is the content plane covering InnerRect, or nil while hidden.
-// After Resize the previous InnerPlane is closed; call InnerPlane again.
+// It is Daifuku's Modal.Content with an opaque palette background. After
+// Resize the previous InnerPlane is closed; call InnerPlane again.
 func (m *Modal) InnerPlane() *daifuku.Plane {
 	if m == nil || m.raw == nil {
 		return nil
@@ -127,7 +127,7 @@ func (m *Modal) Place(x, y int) {
 }
 
 // Center puts the overlay back in the middle of the screen. A visible
-// overlay remounts when the origin changes.
+// overlay remounts.
 func (m *Modal) Center() {
 	if m == nil || m.raw == nil {
 		return
@@ -196,15 +196,25 @@ func (m *Modal) Draw() {
 	if m == nil || m.raw == nil {
 		return
 	}
+	if !m.raw.Visible() {
+		return
+	}
 	m.raw.Draw()
+	m.fillInner()
 }
 
 func (m *Modal) noteRemount(before *daifuku.Plane) {
-	if m == nil || m.raw == nil {
-		return
-	}
 	if m.raw.Visible() && m.raw.Plane() != before {
 		m.gen++
+	}
+	m.fillInner()
+}
+
+// fillInner gives the content plane the opaque palette background that
+// InnerPlane had before Daifuku owned that plane.
+func (m *Modal) fillInner() {
+	if inner := m.raw.Content(); inner != nil {
+		inner.SetBase(m.theme.Styles().Palette)
 	}
 }
 

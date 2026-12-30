@@ -589,3 +589,24 @@ func ctrl(r rune) daifuku.KeyEvent {
 func key(c daifuku.KeyCode) daifuku.KeyEvent {
 	return daifuku.KeyEvent{Key: daifuku.Key{Code: c}}
 }
+
+func TestTypingSelectsTopMatch(t *testing.T) {
+	s, _ := testSwitcher(t, 80, 24, []Item{{ID: "a1", Title: "alpha"}, {ID: "a2", Title: "alpha two"}})
+	s.Offer(ctrl('k'))
+	typeQuery(s, "a")
+	if len(s.shown) != 2 {
+		t.Fatalf("want both items to match, got %d", len(s.shown))
+	}
+	want, other := s.shown[0].ID, s.shown[1].ID
+	s.Open()
+	if s.shown[0].ID == other {
+		t.Fatal("fixture should list the top match first")
+	}
+	s.Offer(key(daifuku.KeyDown))
+	typeQuery(s, "a")
+	s.Offer(key(daifuku.KeyEnter))
+	got, ok := s.Chosen()
+	if !ok || got.ID != want {
+		t.Fatalf("chosen %+v ok=%v, want top match %s", got, ok, want)
+	}
+}

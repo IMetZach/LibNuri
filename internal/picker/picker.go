@@ -430,7 +430,12 @@ func (p *Picker) syncSelector() {
 	}
 	items := selectorItems(p.items)
 	if p.selector != nil {
+		// Close only drops hit-test rows, so a click before the next Draw
+		// cannot land on a row from the previous list.
+		p.selector.Close()
 		p.selector.SetItems(items)
+		// SetItems keeps the previously selected option. The picker
+		// highlights p.index, which is the top match after a filter change.
 		p.highlight(p.index)
 		return
 	}
@@ -440,6 +445,8 @@ func (p *Picker) syncSelector() {
 	if selected < 0 || selected >= len(items) {
 		selected = 0
 	}
+	// Selector always draws its own box on a plane of at least 4x4 and has
+	// no option to turn it off, so the list keeps an inner frame.
 	sel, err := widgets.NewSelector(p.list, widgets.SelectorOptions{
 		Items:         items,
 		Selected:      selected,

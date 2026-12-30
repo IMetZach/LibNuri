@@ -363,6 +363,28 @@ func TestNilScreenIsInert(t *testing.T) {
 	}
 }
 
+func TestSetThemeRestylesOpenOverlay(t *testing.T) {
+	s, _ := testSwitcher(t, 80, 24, sampleItems())
+	s.Offer(ctrl('k'))
+	typeQuery(s, "random")
+	light, _ := theme.Builtin("tokyo-night-light")
+	s.SetTheme(light)
+	s.Draw()
+	plane := s.pick.Plane()
+	if plane == nil {
+		t.Fatal("missing plane")
+	}
+	cell, ok := plane.Cell(0, 0)
+	if !ok || cell.Style.BG != light.PaletteBG {
+		t.Fatalf("light palette bg %#v", cell.Style)
+	}
+	s.Offer(key(daifuku.KeyEnter))
+	got, ok := s.Chosen()
+	if !ok || got.ID != "random" {
+		t.Fatalf("query lost across SetTheme: %+v ok=%v", got, ok)
+	}
+}
+
 func TestSetTitle(t *testing.T) {
 	s, _ := testSwitcher(t, 80, 24, sampleItems())
 	s.SetTitle("NuriX Jump")

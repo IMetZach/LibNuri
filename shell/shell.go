@@ -4,6 +4,8 @@
 package shell
 
 import (
+	"reflect"
+
 	"github.com/IMetZach/LibNuri/command"
 	"github.com/IMetZach/LibNuri/palette"
 	"github.com/IMetZach/LibNuri/switcher"
@@ -112,9 +114,10 @@ func (s *Shell) Theme() theme.Theme {
 	return s.theme
 }
 
-// SetTheme restyles the chrome. Overlay widgets keep the theme they were
-// built with; rebuild the palette and switcher by constructing a new
-// shell when the theme changes at runtime.
+// SetTheme restyles the chrome, the palette, and the switcher. Status-bar
+// text, menu items, and the active menu index are kept. An open overlay
+// remounts with the new colors. The theme name is not written into the
+// menu, the status bar, or an overlay title.
 func (s *Shell) SetTheme(th theme.Theme) {
 	if s == nil || s.inert {
 		return
@@ -125,6 +128,12 @@ func (s *Shell) SetTheme(th theme.Theme) {
 	s.theme = th
 	s.opts.Theme = th
 	s.restyle()
+	if s.palette != nil {
+		s.palette.SetTheme(th)
+	}
+	if s.switcher != nil {
+		s.switcher.SetTheme(th)
+	}
 }
 
 // SetTitle replaces the menu-bar label. The theme name is not appended.
@@ -270,6 +279,11 @@ func (s *Shell) Workspace() *ui.Panel {
 // relayouts and after a visible modal remounts. While the modal is
 // visible, Ctrl+P and Ctrl+K are consumed. An open palette or switcher
 // consumes keys the workspace would otherwise handle.
+//
+// Offer does not forward keys or clicks to the menu Bar. Left, Right,
+// Enter, Space, and menu clicks stay with the workspace unless the app
+// calls Menu().Offer. That keeps arrow keys available to the focused
+// pane. The menu is display-only until the app offers those events.
 func (s *Shell) Offer(ev daifuku.Event) bool {
 	if s == nil || s.inert || ev == nil {
 		return false
@@ -408,20 +422,31 @@ func (s *Shell) mount() {
 
 func (s *Shell) restyle() {
 	if s.menuPl != nil {
+		active := 0
+		if s.menu != nil {
+			active = s.menu.Active()
+		}
 		menu, err := ui.NewMenuBar(s.menuPl, s.theme, ui.BarOptions{
-			Left:  s.opts.Title,
-			Items: s.opts.Menu,
+			Left:   s.opts.Title,
+			Items:  s.opts.Menu,
+			Active: active,
 		})
 		if err == nil {
 			if s.menu != nil {
 				menu.SetLeft(s.opts.Title)
 				menu.SetItems(s.opts.Menu)
+				menu.SetActive(active)
 			}
 			s.menu = menu
 		}
 	}
 	if s.statusPl != nil {
-		status, err := ui.NewStatusBar(s.statusPl, s.theme, ui.BarOptions{})
+		left, middle, right := barSegments(s.status)
+		status, err := ui.NewStatusBar(s.statusPl, s.theme, ui.BarOptions{
+			Left:   left,
+			Middle: middle,
+			Right:  right,
+		})
 		if err == nil {
 			s.status = status
 		}
@@ -632,4 +657,21 @@ func isChord(ev daifuku.Event, r rune) bool {
 		return false
 	}
 	return key.Key.IsCtrl(r)
+}
+
+// barSegments reads Left, Middle, and Right from a Daifuku Bar. The
+// widget does not export getters for those segments.
+func barSegments(b *ui.Bar) (left, middle, right string) {
+	if b == nil {
+		return "", "", ""
+	}
+	v := reflect.ValueOf(b)
+	if v.Kind() != reflect.Pointer || v.IsNil() {
+		return "", "", ""
+	}
+	opts := v.Elem().FieldByName("opts")
+	if !opts.IsValid() {
+		return "", "", ""
+	}
+	return opts.FieldByName("Left").String(), opts.FieldByName("Middle").String(), opts.FieldByName("Right").String()
 }

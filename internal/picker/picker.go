@@ -107,6 +107,18 @@ func New(scr *daifuku.Screen, th theme.Theme, opts Options) *Picker {
 	}
 }
 
+// SetTheme replaces the overlay theme. An open overlay remounts so the
+// next Draw uses the new colors. Query, items, and highlight are kept.
+func (p *Picker) SetTheme(th theme.Theme) {
+	if p == nil {
+		return
+	}
+	p.theme = th
+	if p.open {
+		p.mount()
+	}
+}
+
 // SetTitle replaces the overlay title. An open overlay redraws on the next Draw.
 func (p *Picker) SetTitle(title string) {
 	if p == nil {

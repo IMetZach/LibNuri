@@ -56,6 +56,15 @@ func New(scr *daifuku.Screen, reg *command.Registry, th theme.Theme) *Palette {
 	return p
 }
 
+// SetTheme restyles the overlay. An open palette remounts with the new
+// colors and keeps the current query and highlight.
+func (p *Palette) SetTheme(th theme.Theme) {
+	if p == nil || p.inert || p.pick == nil {
+		return
+	}
+	p.pick.SetTheme(th)
+}
+
 // SetTitle replaces the overlay title. Apps that want "NuriX Palette"
 // call this rather than constructing a second widget.
 func (p *Palette) SetTitle(title string) {

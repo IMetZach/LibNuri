@@ -202,6 +202,28 @@ func TestNilScreenOrRegistryIsInert(t *testing.T) {
 	}
 }
 
+func TestSetThemeRestylesOpenOverlay(t *testing.T) {
+	p, _ := testPalette(t, 80, 24, sampleRegistry(nil))
+	p.Offer(ctrl('p'))
+	typeQuery(p, "kick")
+	light, _ := theme.Builtin("tokyo-night-light")
+	p.SetTheme(light)
+	p.Draw()
+	plane := p.pick.Plane()
+	if plane == nil {
+		t.Fatal("missing plane")
+	}
+	cell, ok := plane.Cell(0, 0)
+	if !ok || cell.Style.BG != light.PaletteBG {
+		t.Fatalf("light palette bg %#v", cell.Style)
+	}
+	p.Offer(key(daifuku.KeyEnter))
+	got, ok := p.Chosen()
+	if !ok || got.ID != "kick" {
+		t.Fatalf("query lost across SetTheme: %+v ok=%v", got, ok)
+	}
+}
+
 func TestSetTitle(t *testing.T) {
 	p, _ := testPalette(t, 80, 24, sampleRegistry(nil))
 	p.SetTitle("NuriX Palette")

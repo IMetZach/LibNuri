@@ -700,15 +700,15 @@ func overlayRect(sw, sh int) (w, h, x, y int) {
 	return w, h, x, y
 }
 
+// overlayBands splits the content rows inside the modal frame. Up to
+// three rows go entirely to the listing, so a very short overlay still
+// shows two entries below the path.
 func overlayBands(h int) (markH, footH, listY, listH int) {
 	if h < 1 {
 		return 0, 0, 0, 0
 	}
-	if h == 1 {
-		return 0, 0, 0, 1
-	}
-	if h == 2 {
-		return 0, 0, 0, 2
+	if h <= 3 {
+		return 0, 0, 0, h
 	}
 	if h < 5 {
 		return 0, 1, 0, h - 1

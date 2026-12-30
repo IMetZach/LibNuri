@@ -4,8 +4,6 @@
 package shell
 
 import (
-	"reflect"
-
 	"github.com/IMetZach/LibNuri/command"
 	"github.com/IMetZach/LibNuri/palette"
 	"github.com/IMetZach/LibNuri/switcher"
@@ -115,9 +113,10 @@ func (s *Shell) Theme() theme.Theme {
 }
 
 // SetTheme restyles the chrome, the palette, and the switcher. Status-bar
-// text, menu items, and the active menu index are kept. An open overlay
-// remounts with the new colors. The theme name is not written into the
-// menu, the status bar, or an overlay title.
+// text, interactive items set on the status bar, menu items, and the
+// active index of each bar are kept. An open overlay remounts with the
+// new colors. The theme name is not written into the menu, the status
+// bar, or an overlay title.
 func (s *Shell) SetTheme(th theme.Theme) {
 	if s == nil || s.inert {
 		return
@@ -441,11 +440,14 @@ func (s *Shell) restyle() {
 		}
 	}
 	if s.statusPl != nil {
-		left, middle, right := barSegments(s.status)
+		// Keep the live content only. NewStatusBar applies the new styles.
+		keep := s.status.Options()
 		status, err := ui.NewStatusBar(s.statusPl, s.theme, ui.BarOptions{
-			Left:   left,
-			Middle: middle,
-			Right:  right,
+			Left:   keep.Left,
+			Middle: keep.Middle,
+			Right:  keep.Right,
+			Items:  keep.Items,
+			Active: keep.Active,
 		})
 		if err == nil {
 			s.status = status
@@ -657,21 +659,4 @@ func isChord(ev daifuku.Event, r rune) bool {
 		return false
 	}
 	return key.Key.IsCtrl(r)
-}
-
-// barSegments reads Left, Middle, and Right from a Daifuku Bar. The
-// widget does not export getters for those segments.
-func barSegments(b *ui.Bar) (left, middle, right string) {
-	if b == nil {
-		return "", "", ""
-	}
-	v := reflect.ValueOf(b)
-	if v.Kind() != reflect.Pointer || v.IsNil() {
-		return "", "", ""
-	}
-	opts := v.Elem().FieldByName("opts")
-	if !opts.IsValid() {
-		return "", "", ""
-	}
-	return opts.FieldByName("Left").String(), opts.FieldByName("Middle").String(), opts.FieldByName("Right").String()
 }

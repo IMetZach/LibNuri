@@ -6,6 +6,7 @@ package shell
 import (
 	"bytes"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -370,5 +371,52 @@ func TestSetThemeReachesPaletteAndSwitcher(t *testing.T) {
 		if strings.Contains(frame, "probe-theme") {
 			t.Fatalf("Ctrl+%c: theme name painted", chord)
 		}
+	}
+}
+
+func TestSetThemeKeepsStatusItems(t *testing.T) {
+	scr := openScreen(t, 80, 24)
+	sh := New(scr, Options{Title: "YakiPulse"})
+	t.Cleanup(sh.Close)
+	items := []ui.BarItem{{Label: "Pause"}, {Label: "Retry"}, {Label: "Undo", Disabled: true}}
+	sh.Status().SetLeft("ready")
+	sh.Status().SetRight("Ctrl+P")
+	sh.Status().SetItems(items)
+	sh.Status().SetActive(1)
+	sh.Draw()
+
+	light, ok := theme.Builtin("tokyo-night-light")
+	if !ok {
+		t.Fatal("light")
+	}
+	sh.SetTheme(light)
+	sh.Draw()
+
+	bar := sh.Status()
+	if got := bar.Items(); !slices.Equal(got, items) {
+		t.Fatalf("status items %+v, want %+v", got, items)
+	}
+	if bar.Active() != 1 {
+		t.Fatalf("status active %d, want 1", bar.Active())
+	}
+	if bar.Left() != "ready" || bar.Right() != "Ctrl+P" {
+		t.Fatalf("status segments %q %q", bar.Left(), bar.Right())
+	}
+	want := ui.StatusBarStyles(light)
+	if bar.Style() != want.Style || bar.ActiveSt() != want.ActiveSt || bar.Disabled() != want.Disabled {
+		t.Fatal("status bar kept the previous theme's styles")
+	}
+	row := planeRow(bar.Plane(), 0)
+	if !strings.Contains(row, "Retry") {
+		t.Fatalf("status items not drawn: %q", row)
+	}
+	if strings.Contains(strings.ToLower(row), "tokyo") {
+		t.Fatalf("theme name on status bar: %q", row)
+	}
+	if !bar.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyEnter}}) {
+		t.Fatal("rebuilt status bar ignored Enter")
+	}
+	if i, ok := bar.Chosen(); !ok || i != 1 {
+		t.Fatalf("chosen %d ok=%v, want 1", i, ok)
 	}
 }

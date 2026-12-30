@@ -59,3 +59,32 @@ func TestResizeKeepsHighlightInsideModalFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestShortOverlayKeepsListingRows(t *testing.T) {
+	dir := testDir(t)
+	// Listing heights match the unframed overlay at the same outer size.
+	for _, tc := range []struct{ screenH, outerH, listH int }{
+		{3, 3, 1},
+		{4, 4, 2},
+		{5, 5, 3},
+		{6, 4, 2},
+		{7, 5, 3},
+		{8, 6, 3},
+	} {
+		b := NewOverlay(openScreen(t, 80, tc.screenH), Files().withRoot(dir))
+		b.Open()
+		b.Draw()
+		if _, h := b.Plane().Size(); h != tc.outerH {
+			t.Fatalf("screen %d: overlay height %d, want %d", tc.screenH, h, tc.outerH)
+		}
+		if _, h := b.list.Size(); h != tc.listH {
+			t.Fatalf("screen %d: listing height %d, want %d", tc.screenH, h, tc.listH)
+		}
+		if tc.listH == 3 {
+			if text := planeText(b.list); !strings.Contains(text, "sub") {
+				t.Fatalf("screen %d: second entry missing:\n%s", tc.screenH, text)
+			}
+		}
+		b.Close()
+	}
+}

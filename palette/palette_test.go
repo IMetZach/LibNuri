@@ -311,9 +311,9 @@ func TestMouseClickSelectsRow(t *testing.T) {
 		t.Fatal("missing plane")
 	}
 	ox, oy := plane.Origin()
-	// Row 0 is the panel border, row 1 the prompt, row 2 the top of the
-	// selector box, row 3 the first command, and row 4 the second.
-	click := daifuku.MouseEvent{X: ox + 3, Y: oy + 4, Button: daifuku.ButtonLeft, Action: daifuku.MousePress}
+	// Row 0 is the panel border, row 1 the prompt, row 2 the first
+	// command, and row 3 the second.
+	click := daifuku.MouseEvent{X: ox + 3, Y: oy + 3, Button: daifuku.ButtonLeft, Action: daifuku.MousePress}
 	if !p.Offer(click) {
 		t.Fatal("row click was not consumed")
 	}

@@ -4,6 +4,8 @@
 package shell
 
 import (
+	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -217,6 +219,91 @@ func TestResizeRelayoutsMainPlane(t *testing.T) {
 	}
 }
 
+func TestSetThemeKeepsStatusTextAndRestylesOverlays(t *testing.T) {
+	scr := openScreen(t, 80, 24)
+	reg := command.NewRegistry()
+	reg.Register(command.Command{ID: "about", Title: "About"})
+	sh := New(scr, Options{
+		Title:    "YakiPulse",
+		Menu:     []ui.BarItem{{Label: "File"}, {Label: "Sort"}},
+		Registry: reg,
+	})
+	t.Cleanup(sh.Close)
+	sh.Status().SetLeft("ready")
+	sh.Status().SetMiddle("scan")
+	sh.Status().SetRight("Ctrl+P")
+	sh.Menu().SetActive(1)
+	sh.Draw()
+
+	storm, ok := theme.Builtin("tokyo-night-storm")
+	if !ok {
+		t.Fatal("storm")
+	}
+	sh.SetTheme(storm)
+	sh.Draw()
+
+	status := planeRow(sh.Status().Plane(), 0)
+	if !strings.Contains(status, "ready") || !strings.Contains(status, "scan") || !strings.Contains(status, "Ctrl+P") {
+		t.Fatalf("status lost text: %q", status)
+	}
+	sc, ok := sh.Status().Plane().Cell(0, 0)
+	if !ok || sc.Style.BG != storm.StatusBG {
+		t.Fatalf("status bg %#v", sc.Style)
+	}
+	if sh.Menu().Active() != 1 {
+		t.Fatalf("menu active %d", sh.Menu().Active())
+	}
+	menu := planeRow(sh.Menu().Plane(), 0)
+	if strings.Contains(strings.ToLower(menu), "tokyo") || strings.Contains(menu, storm.Name) {
+		t.Fatalf("theme name on menu: %q", menu)
+	}
+
+	if !sh.Offer(ctrl('p')) || !sh.Palette().IsOpen() {
+		t.Fatal("palette")
+	}
+	sh.Draw()
+	header := planeRow(sh.Menu().Plane(), 0) + planeText(sh.Workspace().Plane())
+	if strings.Contains(strings.ToLower(header), "tokyo") {
+		t.Fatalf("theme leaked after SetTheme:\n%s", header)
+	}
+
+	light, _ := theme.Builtin("tokyo-night-light")
+	sh.SetTheme(light)
+	sh.Draw()
+	if !sh.Palette().IsOpen() {
+		t.Fatal("SetTheme closed the palette")
+	}
+	status = planeRow(sh.Status().Plane(), 0)
+	if !strings.Contains(status, "ready") {
+		t.Fatalf("second theme lost status: %q", status)
+	}
+	sc, ok = sh.Status().Plane().Cell(0, 0)
+	if !ok || sc.Style.BG != light.StatusBG {
+		t.Fatalf("light status bg %#v", sc.Style)
+	}
+}
+
+func TestOfferLeavesMenuKeysForTheApp(t *testing.T) {
+	scr := openScreen(t, 60, 16)
+	sh := New(scr, Options{
+		Title: "YakiPulse",
+		Menu:  []ui.BarItem{{Label: "File"}, {Label: "Sort"}},
+	})
+	t.Cleanup(sh.Close)
+	if sh.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyRight}}) {
+		t.Fatal("shell Offer consumed Right")
+	}
+	if sh.Menu().Active() != 0 {
+		t.Fatalf("menu moved without Menu().Offer: %d", sh.Menu().Active())
+	}
+	if !sh.Menu().Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyRight}}) {
+		t.Fatal("Menu().Offer ignored Right")
+	}
+	if sh.Menu().Active() != 1 {
+		t.Fatalf("menu active %d", sh.Menu().Active())
+	}
+}
+
 func TestHiddenOptionalBandsStayOffTheGetters(t *testing.T) {
 	scr := openScreen(t, 40, 16)
 	sh := New(scr, Options{Title: "YakiPulse", Output: true, Progress: true})
@@ -243,5 +330,45 @@ func TestHiddenOptionalBandsStayOffTheGetters(t *testing.T) {
 	sh.SetInfo(true)
 	if sh.Info() != info {
 		t.Fatal("showing info replaced the content plane")
+	}
+}
+
+func TestSetThemeReachesPaletteAndSwitcher(t *testing.T) {
+	for _, chord := range []rune{'p', 'k'} {
+		var out bytes.Buffer
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { pr.Close(); pw.Close() })
+		scr, err := daifuku.Open(daifuku.WithInput(pr), daifuku.WithOutput(&out),
+			daifuku.WithSize(80, 24), daifuku.WithoutTTY(), daifuku.WithProfile("kitty"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { scr.Close() })
+		reg := command.NewRegistry()
+		reg.Register(command.Command{ID: "about", Title: "About"})
+		sh := New(scr, Options{Title: "YakiPulse", Registry: reg})
+		t.Cleanup(sh.Close)
+		sh.Switcher().SetItems([]switcher.Item{{ID: "nes", Title: "NES"}})
+		sh.Offer(ctrl(chord))
+
+		th := theme.TokyoNight()
+		th.Name = "probe-theme"
+		th.PaletteBG = daifuku.RGB(1, 2, 3)
+		sh.SetTheme(th)
+		sh.Draw()
+		out.Reset()
+		if err := scr.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		frame := out.String()
+		if !strings.Contains(frame, "48:2:1:2:3") {
+			t.Fatalf("Ctrl+%c overlay was not restyled", chord)
+		}
+		if strings.Contains(frame, "probe-theme") {
+			t.Fatalf("Ctrl+%c: theme name painted", chord)
+		}
 	}
 }

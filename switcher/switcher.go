@@ -72,6 +72,15 @@ func New(scr *daifuku.Screen, th theme.Theme) *Switcher {
 	return s
 }
 
+// SetTheme restyles the overlay. An open switcher remounts with the new
+// colors and keeps the current query and highlight.
+func (s *Switcher) SetTheme(th theme.Theme) {
+	if s == nil || s.inert || s.pick == nil {
+		return
+	}
+	s.pick.SetTheme(th)
+}
+
 // SetTitle replaces the overlay title.
 func (s *Switcher) SetTitle(title string) {
 	if s == nil || s.inert || s.pick == nil {

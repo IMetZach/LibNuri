@@ -11,7 +11,9 @@
 // The app draws into Main, the content plane inside the workspace frame.
 //
 // The menu bar shows Options.Title and menu items. It never shows the
-// active theme name. The theme is a background setting.
+// active theme name. The theme is a background setting. SetTheme
+// restyles the bars, panels, palette, and switcher, and keeps status-bar
+// text. It does not write the theme name into chrome.
 //
 // When Options.Registry is set, the shell owns a command palette
 // (Ctrl+P). It always owns a quick switcher (Ctrl+K). Offer events to
@@ -19,6 +21,10 @@
 // can also redraw. While a modal set with SetModal is visible, Ctrl+P
 // and Ctrl+K are consumed and do not open those overlays. Other keys
 // return false so the app can offer them to the modal content.
+//
+// Offer does not forward keys or clicks to the menu Bar. Left, Right,
+// Enter, Space, and menu clicks stay available to the workspace. Call
+// Menu().Offer when the menu should handle those events.
 //
 // The app owns daifuku.Open, Flush, and Screen.Close. The shell does
 // not call those. Close releases the shell planes and hides overlays.

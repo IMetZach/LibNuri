@@ -138,7 +138,7 @@ func overlayText(b *Browser) string {
 	if b == nil {
 		return ""
 	}
-	return planeText(b.title) + planeText(b.marks) + planeText(b.list) + planeText(b.foot)
+	return planeText(b.Plane()) + planeText(b.marks) + planeText(b.list) + planeText(b.foot)
 }
 
 func focusName(t *testing.T, b *Browser, name string) {

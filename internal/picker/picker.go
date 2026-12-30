@@ -7,10 +7,14 @@
 // Rank is the fuzzy helper the switcher uses, with the same empty-query
 // rule and field join as command.Registry.Filter. The picker offers the
 // prompt only printable keys, Backspace, Delete, and paste, so Ctrl+K
-// never reaches widgets.Reader (which would treat it as kill-to-end).
+// and Ctrl+P never reach ui.TextInput. PassKeys also lists those chords
+// so a leaked key is left for the overlay host. Ctrl+K remains the
+// TextInput default of kill-to-end when PassKeys is empty.
 //
-// The app owns daifuku.Open, Flush, and Screen.Close. The picker never
-// calls those. Draw paints planes; the app flushes afterwards.
+// The overlay is a themed ui.Modal. Prompt, list, and footer draw on
+// Modal content. The app owns daifuku.Open, Flush, and Screen.Close.
+// The picker never calls those. Draw paints planes; the app flushes
+// afterwards.
 //
 // ResizeEvent is applied when the overlay is open, then Offer returns
 // false so the app can relayout its own planes. Mouse events are ignored
@@ -22,8 +26,11 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/IMetZach/LibNuri/internal/paint"
 	"github.com/IMetZach/LibNuri/theme"
+	"github.com/IMetZach/LibNuri/ui"
 	"github.com/IMetZach/daifuku"
+	dui "github.com/IMetZach/daifuku/ui"
 	"github.com/IMetZach/daifuku/widgets"
 )
 
@@ -69,11 +76,12 @@ type Picker struct {
 	open     bool
 	query    string
 	items    []Item
+	modal    *ui.Modal
 	plane    *daifuku.Plane
 	prompt   *daifuku.Plane
 	list     *daifuku.Plane
 	foot     *daifuku.Plane
-	reader   *widgets.Reader
+	input    *dui.TextInput
 	selector *widgets.Selector
 	index    int
 }
@@ -105,8 +113,8 @@ func (p *Picker) SetTitle(title string) {
 		return
 	}
 	p.title = title
-	if p.open {
-		p.rebuildSelector()
+	if p.modal != nil {
+		p.modal.SetTitle(title)
 	}
 }
 
@@ -118,19 +126,19 @@ func (p *Picker) SetItems(items []Item) {
 	p.items = append([]Item(nil), items...)
 	p.index = 0
 	if p.open {
-		p.rebuildSelector()
+		p.syncSelector()
 	}
 }
 
 // Select highlights row i. An out-of-range index is ignored. An open
-// overlay rebuilds the list so the highlight is visible on the next Draw.
+// overlay moves the selector so the highlight is visible on the next Draw.
 func (p *Picker) Select(i int) {
 	if p == nil || i < 0 || i >= len(p.items) {
 		return
 	}
 	p.index = i
 	if p.open {
-		p.rebuildSelector()
+		p.highlight(i)
 	}
 }
 
@@ -227,13 +235,12 @@ func (p *Picker) Offer(ev daifuku.Event) Result {
 
 // Draw paints the overlay. A closed picker draws nothing.
 func (p *Picker) Draw() {
-	if p == nil || !p.open || p.plane == nil {
+	if p == nil || !p.open || p.modal == nil || p.plane == nil {
 		return
 	}
-	st := p.theme.Styles()
-	p.plane.Fill(st.Palette)
-	if p.reader != nil {
-		p.reader.Draw()
+	p.modal.Draw()
+	if p.input != nil {
+		p.input.Draw()
 	}
 	if p.selector != nil {
 		p.selector.Draw()
@@ -292,24 +299,23 @@ func (p *Picker) offerMouse(me daifuku.MouseEvent) Result {
 		p.selector.Offer(me)
 		p.syncIndex()
 	}
-	if p.reader != nil && p.prompt != nil {
+	if p.input != nil && p.prompt != nil {
 		if _, _, inside := local(p.prompt, me.X, me.Y); inside {
-			p.reader.Offer(me)
+			p.input.Offer(me)
 		}
 	}
 	return Result{Consumed: true}
 }
 
 func (p *Picker) edit(ev daifuku.Event) Result {
-	if p.reader == nil {
+	if p.input == nil {
 		return Result{Consumed: true}
 	}
-	before := p.reader.Text()
-	p.reader.Offer(ev)
-	after := flatten(p.reader.Text())
-	if after != p.reader.Text() {
-		p.reader.Clear()
-		p.reader.Write(after)
+	before := p.input.Value()
+	p.input.Offer(ev)
+	after := flatten(p.input.Value())
+	if after != p.input.Value() {
+		p.input.SetValue(after)
 	}
 	p.query = after
 	return Result{Consumed: true, Query: after != flatten(before)}
@@ -348,48 +354,58 @@ func (p *Picker) mount() {
 	}
 	p.unmount()
 	sw, sh := p.scr.Size()
-	w, h, x, y := overlayRect(sw, sh)
-	plane := p.scr.NewPlane(x, y, w, h)
-	if plane == nil {
+	w, h, _, _ := overlayRect(sw, sh)
+	modal, err := ui.NewModal(p.scr, p.theme, ui.ModalOptions{
+		Title:  p.title,
+		Width:  w,
+		Height: h,
+	})
+	if err != nil {
+		return
+	}
+	modal.Show()
+	p.modal = modal
+	p.plane = modal.Plane()
+	content := modal.InnerPlane()
+	if content == nil {
 		return
 	}
 	st := p.theme.Styles()
-	plane.SetBase(st.Palette)
-	plane.Fill(st.Palette)
-	plane.Raise()
-	p.plane = plane
-
-	promptH, listY, listH, footY := bands(h)
+	cw, ch := content.Size()
+	promptH, listY, listH, footY := bands(ch)
 	if promptH > 0 {
-		p.prompt = plane.NewPlane(0, 0, w, promptH)
+		p.prompt = content.NewPlane(0, 0, cw, promptH)
 		if p.prompt != nil {
 			p.prompt.SetBase(st.Palette)
-			rd, err := widgets.NewReader(p.prompt, widgets.ReaderOptions{
-				NoWrap: true,
-				Text:   st.Palette,
-				Cursor: st.PaletteSelected,
+			in, err := dui.NewTextInput(p.prompt, dui.TextInputOptions{
+				Style:            st.Palette,
+				FocusStyle:       st.PaletteSelected,
+				PlaceholderStyle: daifuku.Style{}.WithFG(p.theme.Muted).WithBG(p.theme.PaletteBG),
+				ErrorStyle:       daifuku.Style{}.WithFG(p.theme.Red).WithBG(p.theme.PaletteBG),
+				PassKeys:         suitePassKeys(),
 			})
 			if err == nil {
+				in.SetFocused(true)
 				if p.query != "" {
-					rd.Write(p.query)
+					in.SetValue(p.query)
 				}
-				p.reader = rd
+				p.input = in
 			}
 		}
 	}
 	if listH > 0 {
-		p.list = plane.NewPlane(0, listY, w, listH)
+		p.list = content.NewPlane(0, listY, cw, listH)
 		if p.list != nil {
 			p.list.SetBase(st.Palette)
 		}
 	}
-	if footY >= 0 && footY < h {
-		p.foot = plane.NewPlane(0, footY, w, 1)
+	if footY >= 0 && footY < ch {
+		p.foot = content.NewPlane(0, footY, cw, 1)
 		if p.foot != nil {
 			p.foot.SetBase(st.Palette)
 		}
 	}
-	p.rebuildSelector()
+	p.syncSelector()
 }
 
 func (p *Picker) unmount() {
@@ -397,40 +413,43 @@ func (p *Picker) unmount() {
 		p.selector.Close()
 		p.selector = nil
 	}
-	p.reader = nil
-	if p.plane != nil {
-		p.plane.Close()
-		p.plane = nil
+	p.input = nil
+	closeChild(&p.prompt)
+	closeChild(&p.list)
+	closeChild(&p.foot)
+	if p.modal != nil {
+		p.modal.Close()
+		p.modal = nil
 	}
-	p.prompt = nil
-	p.list = nil
-	p.foot = nil
+	p.plane = nil
 }
 
-func (p *Picker) rebuildSelector() {
-	if p.selector != nil {
-		p.selector.Close()
-		p.selector = nil
-	}
+func (p *Picker) syncSelector() {
 	if p.list == nil {
 		return
 	}
-	st := p.theme.Styles()
-	items := make([]widgets.SelectorItem, len(p.items))
-	for i, it := range p.items {
-		items[i] = widgets.SelectorItem{Option: it.Option, Desc: it.Desc}
+	items := selectorItems(p.items)
+	if p.selector != nil {
+		// Close only drops hit-test rows, so a click before the next Draw
+		// cannot land on a row from the previous list.
+		p.selector.Close()
+		p.selector.SetItems(items)
+		// SetItems keeps the previously selected option. The picker
+		// highlights p.index, which is the top match after a filter change.
+		p.highlight(p.index)
+		return
 	}
-	titleStyle := daifuku.Style{}.WithFG(p.theme.Bright).WithBG(p.theme.PaletteBG).WithAttr(daifuku.Bold)
+	st := p.theme.Styles()
 	boxStyle := daifuku.Style{}.WithFG(p.theme.Border).WithBG(p.theme.PaletteBG)
 	selected := p.index
 	if selected < 0 || selected >= len(items) {
 		selected = 0
 	}
+	// Selector always draws its own box on a plane of at least 4x4 and has
+	// no option to turn it off, so the list keeps an inner frame.
 	sel, err := widgets.NewSelector(p.list, widgets.SelectorOptions{
-		Title:         p.title,
 		Items:         items,
 		Selected:      selected,
-		TitleStyle:    titleStyle,
 		Body:          st.Palette,
 		SelectedStyle: st.PaletteSelected,
 		Box:           boxStyle,
@@ -439,6 +458,20 @@ func (p *Picker) rebuildSelector() {
 		return
 	}
 	p.selector = sel
+}
+
+func (p *Picker) highlight(i int) {
+	if p.selector == nil || len(p.items) == 0 {
+		return
+	}
+	if i < 0 || i >= len(p.items) {
+		i = 0
+	}
+	p.selector.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyHome}})
+	for n := 0; n < i; n++ {
+		p.selector.Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyDown}})
+	}
+	p.index = i
 }
 
 func (p *Picker) drawEmpty() {
@@ -456,17 +489,15 @@ func (p *Picker) drawEmpty() {
 		x = 1
 		y = 1
 		w -= 2
-	} else if p.title != "" && h > 1 {
-		y = 1
 	}
 	if y >= h {
 		return
 	}
 	label := p.empty
 	if daifuku.StringWidth(label) > w {
-		label = clip(label, w)
+		label = paint.Clip(label, w)
 	}
-	p.list.SetString(x, y, pad(label, w), muted)
+	p.list.SetString(x, y, paint.Pad(label, w), muted)
 }
 
 func (p *Picker) drawFooter() {
@@ -475,7 +506,7 @@ func (p *Picker) drawFooter() {
 	}
 	w, _ := p.foot.Size()
 	muted := daifuku.Style{}.WithFG(p.theme.Muted).WithBG(p.theme.PaletteBG)
-	p.foot.SetString(0, 0, pad(p.footer, w), muted)
+	p.foot.SetString(0, 0, paint.Pad(p.footer, w), muted)
 }
 
 func (p *Picker) contains(x, y int) bool {
@@ -554,51 +585,39 @@ func flatten(s string) string {
 	return s
 }
 
-func clip(s string, cols int) string {
-	if cols <= 0 || s == "" {
-		return ""
+func selectorItems(items []Item) []widgets.SelectorItem {
+	out := make([]widgets.SelectorItem, len(items))
+	for i, it := range items {
+		out[i] = widgets.SelectorItem{Option: it.Option, Desc: it.Desc}
 	}
-	if daifuku.StringWidth(s) <= cols {
-		return s
-	}
-	var b strings.Builder
-	n := 0
-	for _, r := range s {
-		w := daifuku.StringWidth(string(r))
-		if w < 1 {
-			if n > 0 {
-				b.WriteRune(r)
-			}
-			continue
-		}
-		if n+w > cols {
-			break
-		}
-		b.WriteRune(r)
-		n += w
-	}
-	return b.String()
+	return out
 }
 
-func pad(s string, cols int) string {
-	s = clip(s, cols)
-	w := daifuku.StringWidth(s)
-	if w < cols {
-		s += strings.Repeat(" ", cols-w)
+func suitePassKeys() []daifuku.Key {
+	return []daifuku.Key{
+		{Code: daifuku.KeyRune, Rune: 'k', Mod: daifuku.ModCtrl},
+		{Code: daifuku.KeyRune, Rune: 'p', Mod: daifuku.ModCtrl},
 	}
-	return s
+}
+
+func closeChild(p **daifuku.Plane) {
+	if p == nil || *p == nil {
+		return
+	}
+	(*p).Close()
+	*p = nil
 }
 
 func local(plane *daifuku.Plane, mx, my int) (x, y int, inside bool) {
 	if plane == nil {
 		return 0, 0, false
 	}
-	ox, oy := plane.Origin()
-	// Child origin is relative to the parent overlay; add the overlay origin.
-	if parent := plane.Parent(); parent != nil {
-		px, py := parent.Origin()
+	ox, oy := 0, 0
+	for n, cur := 0, plane; cur != nil && n < 64; n++ {
+		px, py := cur.Origin()
 		ox += px
 		oy += py
+		cur = cur.Parent()
 	}
 	x, y = mx-ox, my-oy
 	w, h := plane.Size()

@@ -400,3 +400,70 @@ func TestMenuOfferMovesActiveItem(t *testing.T) {
 		t.Fatalf("active %d", menu.Active())
 	}
 }
+
+func TestModalInnerPlaneLifecycle(t *testing.T) {
+	th := theme.TokyoNight()
+	scr := openScreen(t, 40, 12)
+	modal, err := NewModal(scr, th, ModalOptions{Title: "Confirm", Width: 20, Height: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if modal.InnerPlane() != nil {
+		t.Fatal("hidden modal has an inner plane")
+	}
+	check := func(step string) *daifuku.Plane {
+		t.Helper()
+		inner := modal.InnerPlane()
+		if inner == nil || inner != modal.raw.Content() {
+			t.Fatalf("%s: inner plane is not the modal content plane", step)
+		}
+		in := modal.InnerRect()
+		x, y := inner.Origin()
+		w, h := inner.Size()
+		if (Rect{X: x, Y: y, W: w, H: h}) != in {
+			t.Fatalf("%s: inner %d,%d %dx%d, want %+v", step, x, y, w, h, in)
+		}
+		cell, ok := inner.Cell(0, 0)
+		if !ok || inner.Passthrough() || cell.Style != th.Styles().Palette {
+			t.Fatalf("%s: inner base %#v passthrough=%v", step, cell.Style, inner.Passthrough())
+		}
+		return inner
+	}
+	modal.Show()
+	prev := check("show")
+	gen := modal.Generation()
+	modal.Show()
+	if check("second show") != prev || modal.Generation() != gen {
+		t.Fatal("same-geometry Show replaced the inner plane")
+	}
+	for _, step := range []struct {
+		name string
+		do   func()
+	}{
+		{"resize", modal.Resize},
+		{"resize to", func() { modal.ResizeTo(30, 10) }},
+		{"place", func() { modal.Place(1, 1) }},
+		{"center", modal.Center},
+	} {
+		step.do()
+		if _, ok := prev.Cell(0, 0); ok {
+			t.Fatalf("%s left the previous inner plane open", step.name)
+		}
+		next := check(step.name)
+		if next == prev || modal.Generation() == gen {
+			t.Fatalf("%s did not remount", step.name)
+		}
+		prev, gen = next, modal.Generation()
+	}
+
+	modal.SetTitle("")
+	modal.Draw()
+	if text := planeText(modal.Plane()); strings.Contains(text, "Confirm") {
+		t.Fatalf("cleared title still drawn:\n%s", text)
+	}
+
+	modal.Hide()
+	if _, ok := prev.Cell(0, 0); ok || modal.InnerPlane() != nil {
+		t.Fatal("hide left the inner plane")
+	}
+}

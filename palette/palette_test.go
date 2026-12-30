@@ -289,9 +289,9 @@ func TestMouseClickSelectsRow(t *testing.T) {
 		t.Fatal("missing plane")
 	}
 	ox, oy := plane.Origin()
-	// Prompt is row 0. The selector sits below it and draws a box, so the
-	// second command is two rows into the list plane.
-	click := daifuku.MouseEvent{X: ox + 2, Y: oy + 3, Button: daifuku.ButtonLeft, Action: daifuku.MousePress}
+	// Row 0 is the panel border, row 1 the prompt, row 2 the top of the
+	// selector box, row 3 the first command, and row 4 the second.
+	click := daifuku.MouseEvent{X: ox + 3, Y: oy + 4, Button: daifuku.ButtonLeft, Action: daifuku.MousePress}
 	if !p.Offer(click) {
 		t.Fatal("row click was not consumed")
 	}
@@ -369,4 +369,23 @@ func ctrl(r rune) daifuku.KeyEvent {
 
 func key(c daifuku.KeyCode) daifuku.KeyEvent {
 	return daifuku.KeyEvent{Key: daifuku.Key{Code: c}}
+}
+
+func TestTypingSelectsTopMatch(t *testing.T) {
+	reg := sampleRegistry(nil)
+	p, _ := testPalette(t, 80, 24, reg)
+	p.Offer(ctrl('p'))
+	matches := reg.Filter("r")
+	if len(matches) != 2 {
+		t.Fatalf("want both commands to match, got %d", len(matches))
+	}
+	if p.cmds[0].ID == matches[0].ID {
+		p.Offer(key(daifuku.KeyDown))
+	}
+	typeQuery(p, "r")
+	p.Offer(key(daifuku.KeyEnter))
+	got, ok := p.Chosen()
+	if !ok || got.ID != matches[0].ID {
+		t.Fatalf("chosen %+v ok=%v, want top match %s", got, ok, matches[0].ID)
+	}
 }

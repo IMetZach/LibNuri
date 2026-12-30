@@ -10,6 +10,7 @@ import (
 	"github.com/IMetZach/LibNuri/theme"
 	"github.com/IMetZach/LibNuri/ui"
 	"github.com/IMetZach/daifuku"
+	dui "github.com/IMetZach/daifuku/ui"
 )
 
 const (
@@ -113,10 +114,10 @@ func (s *Shell) Theme() theme.Theme {
 }
 
 // SetTheme restyles the chrome, the palette, and the switcher. Status-bar
-// text, interactive items set on the status bar, menu items, and the
-// active index of each bar are kept. An open overlay remounts with the
-// new colors. The theme name is not written into the menu, the status
-// bar, or an overlay title.
+// text, interactive items set on the status bar, the last item chosen
+// there, menu items, and the active index of each bar are kept. An open
+// overlay remounts with the new colors. The theme name is not written
+// into the menu, the status bar, or an overlay title.
 func (s *Shell) SetTheme(th theme.Theme) {
 	if s == nil || s.inert {
 		return
@@ -440,15 +441,19 @@ func (s *Shell) restyle() {
 		}
 	}
 	if s.statusPl != nil {
-		// Keep the live content only. NewStatusBar applies the new styles.
+		// Keep the live content and apply the new styles. This builds the
+		// same bar as ui.NewStatusBar, plus Chosen and HasChosen, which
+		// ui.BarOptions does not carry.
 		keep := s.status.Options()
-		status, err := ui.NewStatusBar(s.statusPl, s.theme, ui.BarOptions{
-			Left:   keep.Left,
-			Middle: keep.Middle,
-			Right:  keep.Right,
-			Items:  keep.Items,
-			Active: keep.Active,
-		})
+		opts := ui.StatusBarStyles(s.theme)
+		opts.Left = keep.Left
+		opts.Middle = keep.Middle
+		opts.Right = keep.Right
+		opts.Items = keep.Items
+		opts.Active = keep.Active
+		opts.Chosen = keep.Chosen
+		opts.HasChosen = keep.HasChosen
+		status, err := dui.NewBar(s.statusPl, opts)
 		if err == nil {
 			s.status = status
 		}

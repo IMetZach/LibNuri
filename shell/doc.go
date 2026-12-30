@@ -13,7 +13,8 @@
 // The menu bar shows Options.Title and menu items. It never shows the
 // active theme name. The theme is a background setting. SetTheme
 // restyles the bars, panels, palette, and switcher, and keeps status-bar
-// text and items. It does not write the theme name into chrome.
+// text, items, and the last chosen item. It does not write the theme
+// name into chrome.
 //
 // When Options.Registry is set, the shell owns a command palette
 // (Ctrl+P). It always owns a quick switcher (Ctrl+K). Offer events to

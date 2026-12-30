@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Zach
 // SPDX-License-Identifier: MIT
 
-// Package ui wraps Daifuku v0.7 ui primitives with Tokyo Night styles.
+// Package ui wraps Daifuku v0.8 ui primitives with Tokyo Night styles.
 //
 // Constructors take a theme.Theme and apply tokyo-night, tokyo-night-storm,
 // or tokyo-night-light colors. A zero theme uses tokyo-night. Returned

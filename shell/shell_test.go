@@ -420,3 +420,50 @@ func TestSetThemeKeepsStatusItems(t *testing.T) {
 		t.Fatalf("chosen %d ok=%v, want 1", i, ok)
 	}
 }
+
+func TestSetThemeKeepsStatusChosen(t *testing.T) {
+	light, ok := theme.Builtin("tokyo-night-light")
+	if !ok {
+		t.Fatal("light")
+	}
+	items := []ui.BarItem{{Label: "Pause"}, {Label: "Retry"}, {Label: "Undo"}}
+	for _, tc := range []struct {
+		name   string
+		chosen int
+		want   bool
+	}{
+		{"nothing chosen", 0, false},
+		{"first item", 0, true},
+		{"later item", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sh := New(openScreen(t, 80, 24), Options{Title: "YakiPulse"})
+			t.Cleanup(sh.Close)
+			sh.Status().SetItems(items)
+			if tc.want {
+				sh.Status().SetActive(tc.chosen)
+				if !sh.Status().Offer(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyEnter}}) {
+					t.Fatal("status bar ignored Enter")
+				}
+			}
+			// Move the highlight away so the choice cannot come from Active.
+			sh.Status().SetActive(2)
+
+			for _, th := range []theme.Theme{light, theme.TokyoNight()} {
+				sh.SetTheme(th)
+				sh.Draw()
+				bar := sh.Status()
+				if i, ok := bar.Chosen(); i != tc.chosen || ok != tc.want {
+					t.Fatalf("chosen %d ok=%v, want %d ok=%v", i, ok, tc.chosen, tc.want)
+				}
+				if bar.Active() != 2 {
+					t.Fatalf("status active %d, want 2", bar.Active())
+				}
+				want := ui.StatusBarStyles(th)
+				if bar.Style() != want.Style || bar.ActiveSt() != want.ActiveSt || bar.Disabled() != want.Disabled {
+					t.Fatal("status bar kept the previous theme's styles")
+				}
+			}
+		})
+	}
+}

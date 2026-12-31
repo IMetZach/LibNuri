@@ -34,6 +34,10 @@ Apps import `github.com/IMetZach/LibNuri/<package>`. `internal/picker` is shared
 
 `xdg` returns paths. It does not create directories. An empty or relative `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, or `XDG_CACHE_HOME` is ignored and the home-directory default is used.
 
+## Changelog
+
+Notable changes are in [CHANGELOG.md](CHANGELOG.md). The file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every pull request adds a bullet under **Unreleased**. A tagged release moves those bullets under a dated version heading. Agent and contributor notes are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Go version
 
 The `go` line in `go.mod` is `go 1.27`, major.minor only, with no `toolchain` line. Do not bump LibNuri alone.
